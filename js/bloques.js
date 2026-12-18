@@ -29,7 +29,7 @@ Orbita.bloques = {
   leerOrden(seccion) {
     const guardado = Orbita.datos.leer('bloques:' + seccion, null);
     const catalogo = this.catalogos[seccion] || {};
-    if (guardado) return guardado.filter((b) => catalogo[b.id] && this.TAMANOS[b.tam]);
+    if (guardado) return this.compactar(guardado.filter((b) => catalogo[b.id] && this.TAMANOS[b.tam]));
     // Primera vez: los bloques marcados como "inicial", acomodados en orden
     const lista = Object.entries(catalogo)
       .filter(([, def]) => def.inicial)
@@ -38,7 +38,27 @@ Orbita.bloques = {
   },
 
   guardarOrden(seccion, lista) {
-    Orbita.datos.guardar('bloques:' + seccion, lista);
+    Orbita.datos.guardar('bloques:' + seccion, this.compactar(lista));
+  },
+
+  // Sin huecos, como en el iPhone: en orden de lectura, cada bloque sube y se corre
+  // a la izquierda hasta el primer lugar libre.
+  compactar(lista) {
+    const puestos = [];
+    const orden = lista.slice().sort((a, b) => a.fila - b.fila || a.col - b.col);
+    const nuevos = {};
+    orden.forEach((b) => {
+      const t = this.TAMANOS[b.tam];
+      for (let fila = 0; ; fila++) {
+        let puesto = null;
+        for (let col = 0; col + t.cols <= 4; col += t.cols) {
+          const r = this.rect(Object.assign({}, b, { col, fila }));
+          if (!puestos.some((p) => this.choca(p, r))) { puesto = r; break; }
+        }
+        if (puesto) { puestos.push(puesto); nuevos[b.id] = { col: puesto.col, fila }; break; }
+      }
+    });
+    return lista.map((b) => Object.assign({}, b, nuevos[b.id]));
   },
 
   /* ---------- Geometría ---------- */
