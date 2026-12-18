@@ -9,7 +9,7 @@ Orbita.datos = {
     try {
       const texto = localStorage.getItem('orbita:' + clave);
       return texto === null ? porDefecto : JSON.parse(texto);
-    } catch (error) {
+    } catch {
       return porDefecto;
     }
   },
@@ -23,6 +23,6 @@ Orbita.datos = {
   },
 
   borrar(clave) {
-    try { localStorage.removeItem('orbita:' + clave); } catch (error) { /* nada */ }
+    try { localStorage.removeItem('orbita:' + clave); } catch { /* nada */ }
   }
 };

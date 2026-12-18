@@ -246,7 +246,7 @@ Orbita.bloques = {
     const inicio = { x: e.clientX, y: e.clientY };
     let moviendo = false;
     let destino = null;
-    try { el.setPointerCapture(e.pointerId); } catch (err) { /* nada */ }
+    try { el.setPointerCapture(e.pointerId); } catch { /* nada */ }
 
     const mover = (ev) => {
       const dx = ev.clientX - inicio.x, dy = ev.clientY - inicio.y;
@@ -308,7 +308,7 @@ Orbita.bloques = {
       const etiqueta = el.querySelector('.bloque__etiqueta');
       const inicio = { x: e.clientX, y: e.clientY };
       let nuevoTam = null;
-      try { boton.setPointerCapture(e.pointerId); } catch (err) { /* nada */ }
+      try { boton.setPointerCapture(e.pointerId); } catch { /* nada */ }
 
       const mover = (ev) => {
         const dx = ev.clientX - inicio.x, dy = ev.clientY - inicio.y;

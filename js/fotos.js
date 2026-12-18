@@ -19,7 +19,7 @@ Orbita.fotos = {
         pedido.onupgradeneeded = () => pedido.result.createObjectStore('fotos');
         pedido.onsuccess = () => { this.db = pedido.result; ok(this.db); };
         pedido.onerror = () => ok(null);
-      } catch (e) { ok(null); }
+      } catch { ok(null); }
     });
   },
 
@@ -49,6 +49,21 @@ Orbita.fotos = {
     const db = await this.abrir();
     if (!db) { this.memoria.delete(id); return; }
     db.transaction('fotos', 'readwrite').objectStore('fotos').delete(id);
+  },
+
+  // Todas las fotos guardadas: [{ id, grande, mini }] (para la copia de seguridad)
+  async todas() {
+    const db = await this.abrir();
+    if (!db) return [...this.memoria.entries()].map(([id, d]) => Object.assign({ id }, d));
+    return new Promise((ok) => {
+      const lista = [];
+      const pedido = db.transaction('fotos').objectStore('fotos').openCursor();
+      pedido.onsuccess = () => {
+        const c = pedido.result;
+        if (c) { lista.push(Object.assign({ id: c.key }, c.value)); c.continue(); } else ok(lista);
+      };
+      pedido.onerror = () => ok(lista);
+    });
   },
 
   // Dirección para mostrar la foto en un <img>; tipo: 'mini' o 'grande'
@@ -101,7 +116,7 @@ Orbita.fotos = {
         if (marca === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) return this.leerExif(v, o + 10);
         o += 2 + v.getUint16(o + 2);
       }
-    } catch (e) { /* sin fecha */ }
+    } catch { /* sin fecha */ }
     return null;
   },
 

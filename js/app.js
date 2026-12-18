@@ -19,6 +19,40 @@ Orbita.app = {
     if (!Orbita.secciones[this.actual]) this.actual = 'miDia';
     this.dibujar();
     this.registrarServiceWorker();
+    this.revisarPagos();
+    setInterval(() => this.revisarPagos(), 30 * 60 * 1000); // cada 30 min mientras la app está abierta
+    if (Orbita.bienvenida) setTimeout(() => Orbita.bienvenida.mostrarSiHaceFalta(), 400);
+  },
+
+  /* ---------- Avisos de pagos (notificaciones) ---------- */
+  // Avisa de lo que vence hoy o mañana, una vez al día. En el iPhone solo funciona con la app instalada
+  // en la pantalla de inicio. Los avisos con la app cerrada llegan con la Fase 2 (Firebase).
+  async revisarPagos() {
+    if (!Orbita.ajustes.valores.avisosPagos || !('Notification' in window) || Notification.permission !== 'granted') return;
+    const A = Orbita.almacen;
+    const hoy = A.fecha();
+    const avisados = Orbita.datos.leer('avisados', {});
+    const pendientes = A.pagosPendientes().filter((p) => A.diasEntre(hoy, p.fecha) <= 1 && avisados[p.id] !== hoy);
+    if (!pendientes.length) return;
+    const texto = pendientes.map((p) => `${p.nombre}: ${A.dineroCampo(p.monto)} (${A.cuando(p.fecha)})`).join('\n');
+    const titulo = pendientes.length === 1 ? 'Tienes un pago cerca' : `Tienes ${pendientes.length} pagos cerca`;
+    try {
+      const registro = 'serviceWorker' in navigator ? await navigator.serviceWorker.getRegistration() : null;
+      if (registro) registro.showNotification(titulo, { body: texto, icon: 'iconos/icono-192.png', tag: 'pagos' });
+      else new Notification(titulo, { body: texto, icon: 'iconos/icono-192.png' });
+      pendientes.forEach((p) => { avisados[p.id] = hoy; });
+      Orbita.datos.guardar('avisados', avisados);
+    } catch { /* el navegador no dejó mostrar el aviso */ }
+  },
+
+  async activarAvisos(activar) {
+    if (!activar) { Orbita.ajustes.cambiar('avisosPagos', false); return 'Avisos apagados.'; }
+    if (!('Notification' in window)) return 'Este navegador no permite avisos. En el iPhone: instala la app (Compartir → Agregar a pantalla de inicio) y actívalos desde ahí.';
+    const permiso = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    if (permiso !== 'granted') return 'No diste permiso. Puedes activarlo en los ajustes de tu celular → Notificaciones.';
+    Orbita.ajustes.cambiar('avisosPagos', true);
+    this.revisarPagos();
+    return '✓ Te avisaré de los pagos que vencen hoy o mañana cuando abras la app.';
   },
 
   fechaDeHoy() {
@@ -82,9 +116,24 @@ Orbita.app = {
     });
     if (alAbrir) alAbrir(document.getElementById('contenido-hoja'));
     document.getElementById('cerrar-hoja').focus();
+    // Teclado: Escape cierra y Tab no se sale de la ventana
+    document.removeEventListener('keydown', this.teclaHoja);
+    this.teclaHoja = (e) => {
+      const hoja = document.querySelector('#ventanas .hoja');
+      if (!hoja) return;
+      if (e.key === 'Escape') { e.preventDefault(); this.cerrarHoja(); return; }
+      if (e.key !== 'Tab') return;
+      const enfocables = [...hoja.querySelectorAll('button:not([disabled]), input, select, textarea, [tabindex="0"]')].filter((x) => x.offsetParent !== null);
+      if (!enfocables.length) return;
+      const primero = enfocables[0], ultimo = enfocables[enfocables.length - 1];
+      if (e.shiftKey && document.activeElement === primero) { e.preventDefault(); ultimo.focus(); }
+      else if (!e.shiftKey && document.activeElement === ultimo) { e.preventDefault(); primero.focus(); }
+    };
+    document.addEventListener('keydown', this.teclaHoja);
   },
 
   cerrarHoja() {
+    document.removeEventListener('keydown', this.teclaHoja);
     document.getElementById('ventanas').innerHTML = '';
     if (this.ultimoFoco && document.body.contains(this.ultimoFoco)) this.ultimoFoco.focus();
   },
@@ -143,6 +192,16 @@ Orbita.app = {
             <div class="fila__texto"><strong>Reducir animaciones</strong><span class="nota">Si tu celular ya lo tiene activado, se respeta</span></div>
             <button class="interruptor" type="button" role="switch" data-ajuste="reducir" aria-checked="${v.reducir}" aria-label="Reducir animaciones"></button>
           </div>
+          <span class="etiqueta">Privacidad y avisos</span>
+          <div class="fila">
+            <div class="fila__texto"><strong>Ocultar montos</strong><span class="nota">Muestra $ ••••• en vez de tu dinero (también con el 👁 en Finanzas)</span></div>
+            <button class="interruptor" type="button" role="switch" data-ajuste="ocultarMontos" aria-checked="${v.ocultarMontos}" aria-label="Ocultar montos"></button>
+          </div>
+          <div class="fila">
+            <div class="fila__texto"><strong>Avisos de pagos</strong><span class="nota">Te avisa de lo que vence hoy o mañana</span></div>
+            <button class="interruptor" type="button" role="switch" id="avisos-pagos" aria-checked="${v.avisosPagos}" aria-label="Avisos de pagos"></button>
+          </div>
+          <p class="nota" id="estado-avisos" role="status" style="margin: 0"></p>
           <button class="boton" type="button" id="restablecer">Restablecer apariencia</button>
         </section>
 
@@ -151,6 +210,14 @@ Orbita.app = {
           <div class="fila__texto"><strong>Empezar Finanzas de cero</strong>
             <span class="nota">Borra dinero, bolsillos, gastos, ingresos, pagos, deudas y metas${movimientos ? ` (${movimientos} registros)` : ''}. No toca tu Agenda, tus tareas ni tus Recuerdos.</span></div>
           <button class="boton boton--peligro" type="button" id="reiniciar-finanzas" ${movimientos || A.totalCuentas() ? '' : 'disabled'}>Empezar Finanzas de cero</button>
+          <div class="fila__texto"><strong>Copia de seguridad</strong>
+            <span class="nota">Tus datos viven solo en este celular. Descarga una copia de vez en cuando y guárdala (en Archivos, Drive o tu correo).</span></div>
+          <label class="campo campo--fila"><input type="checkbox" class="casilla" id="copia-fotos"><span class="campo__texto">Incluir fotos (el archivo pesa más)</span></label>
+          <div class="opciones" style="grid-template-columns: 1fr 1fr">
+            <button class="boton boton--principal" type="button" id="exportar">⬇ Descargar copia</button>
+            <button class="boton" type="button" id="importar">⬆ Cargar copia</button>
+          </div>
+          <p class="nota" id="estado-copia" role="status" style="margin: 0"></p>
         </section>
 
         <section class="ajustes__apartado" aria-labelledby="ap-sesion">
@@ -170,14 +237,29 @@ Orbita.app = {
     zona.querySelectorAll('[data-paleta]').forEach((b) => b.addEventListener('click', () => this.cambiarAjuste('paleta', b.dataset.paleta)));
     zona.querySelectorAll('[data-tamano]').forEach((b) => b.addEventListener('click', () => this.cambiarAjuste('tamano', Number(b.dataset.tamano))));
     zona.querySelectorAll('[data-ajuste]').forEach((b) => b.addEventListener('click', () => this.cambiarAjuste(b.dataset.ajuste, !v[b.dataset.ajuste])));
-    document.getElementById('restablecer').addEventListener('click', () => {
-      if (window.confirm('¿Volver el tema, los colores y la letra a como venían?')) {
-        const nombre = Orbita.ajustes.valores.nombre; // el nombre no se borra
-        Orbita.ajustes.restablecer();
-        Orbita.ajustes.cambiar('nombre', nombre);
-        this.dibujarAjustes();
+    // Restablecer: hay que tocar dos veces (igual que en el resto de la app)
+    const restablecer = document.getElementById('restablecer');
+    restablecer.addEventListener('click', () => {
+      if (!restablecer.dataset.seguro) {
+        restablecer.dataset.seguro = '1';
+        restablecer.textContent = 'Toca otra vez para volver a como venía';
+        return;
       }
+      const { nombre, ocultarMontos, avisosPagos } = Orbita.ajustes.valores; // esto no se borra
+      Orbita.ajustes.restablecer();
+      Orbita.ajustes.cambiar('nombre', nombre);
+      if (ocultarMontos) Orbita.ajustes.cambiar('ocultarMontos', true);
+      if (avisosPagos) Orbita.ajustes.cambiar('avisosPagos', true);
+      this.dibujarAjustes();
+      this.avisar('Apariencia restablecida');
     });
+    document.getElementById('avisos-pagos').addEventListener('click', async () => {
+      const texto = await this.activarAvisos(!Orbita.ajustes.valores.avisosPagos);
+      this.dibujarAjustes();
+      document.getElementById('estado-avisos').textContent = texto;
+    });
+    document.getElementById('exportar').addEventListener('click', () => this.exportarCopia(zona.querySelector('#copia-fotos').checked));
+    document.getElementById('importar').addEventListener('click', () => this.importarCopia());
     // Borrar Finanzas: hay que tocar dos veces
     const reiniciar = document.getElementById('reiniciar-finanzas');
     reiniciar.addEventListener('click', () => {
@@ -191,6 +273,70 @@ Orbita.app = {
       this.dibujarAjustes();
       this.avisar('Finanzas quedó en cero');
     });
+  },
+
+  /* ---------- Copia de seguridad ---------- */
+
+  async exportarCopia(conFotos) {
+    const estado = document.getElementById('estado-copia');
+    estado.textContent = 'Preparando la copia…';
+    const datos = {};
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k.startsWith('orbita:')) datos[k] = localStorage.getItem(k);
+    }
+    const copia = { app: 'orbita', version: 1, fecha: new Date().toISOString(), datos };
+    if (conFotos) {
+      const aTexto = (blob) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
+      copia.fotos = [];
+      for (const f of await Orbita.fotos.todas()) {
+        copia.fotos.push({ id: f.id, grande: f.grande ? await aTexto(f.grande) : null, mini: f.mini ? await aTexto(f.mini) : null });
+      }
+    }
+    const archivo = new Blob([JSON.stringify(copia)], { type: 'application/json' });
+    const enlace = document.createElement('a');
+    enlace.href = URL.createObjectURL(archivo);
+    enlace.download = `orbita-copia-${Orbita.almacen.fecha()}.json`;
+    document.body.appendChild(enlace);
+    enlace.click();
+    enlace.remove();
+    setTimeout(() => URL.revokeObjectURL(enlace.href), 5000);
+    Orbita.datos.guardar('ultima-copia', Orbita.almacen.fecha());
+    estado.textContent = `✓ Copia descargada (${Math.round(archivo.size / 1024)} KB).`;
+  },
+
+  importarCopia() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/json,.json';
+    input.addEventListener('change', async () => {
+      const estado = document.getElementById('estado-copia');
+      const archivo = input.files[0];
+      if (!archivo) return;
+      let copia;
+      try { copia = JSON.parse(await archivo.text()); } catch { copia = null; }
+      if (!copia || copia.app !== 'orbita' || typeof copia.datos !== 'object') {
+        estado.textContent = '⚠ Ese archivo no es una copia de Órbita.';
+        return;
+      }
+      const boton = document.getElementById('importar');
+      estado.textContent = `Copia del ${new Date(copia.fecha).toLocaleDateString('es-CO')}. Reemplaza TODO lo que tienes ahora. Toca "Confirmar" para cargarla.`;
+      boton.textContent = 'Confirmar';
+      boton.classList.add('boton--peligro');
+      boton.onclick = async (ev) => {
+        ev.stopImmediatePropagation();
+        Object.keys(localStorage).filter((k) => k.startsWith('orbita:')).forEach((k) => localStorage.removeItem(k));
+        Object.entries(copia.datos).forEach(([k, v]) => { if (k.startsWith('orbita:')) localStorage.setItem(k, v); });
+        if (Array.isArray(copia.fotos)) {
+          for (const f of copia.fotos) {
+            const aBlob = async (u) => (u ? (await fetch(u)).blob() : null);
+            await Orbita.fotos.guardar(f.id, { grande: await aBlob(f.grande), mini: await aBlob(f.mini) });
+          }
+        }
+        location.reload();
+      };
+    });
+    input.click();
   },
 
   // Mensaje corto abajo de la pantalla que se va solo
@@ -218,6 +364,7 @@ Orbita.app = {
 
   cambiarAjuste(clave, valor) {
     Orbita.ajustes.cambiar(clave, valor);
+    if (clave === 'ocultarMontos') this.dibujar(); // los montos de la pantalla cambian
     this.dibujarAjustes();
   },
 

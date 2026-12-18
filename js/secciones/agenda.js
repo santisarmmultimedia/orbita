@@ -222,6 +222,36 @@ Orbita.secciones = Orbita.secciones || {};
     })));
   }
 
+  /* ---------- Todas tus tareas: editar, planear, marcar hechas ---------- */
+
+  function verTareas() {
+    const pintar = (hoja) => {
+      const pend = A.tareasPendientes();
+      const hechas = A.todos('tareas').filter((t) => t.hecha).sort((a, b) => (b.hechaEn || '').localeCompare(a.hechaEn || '')).slice(0, 10);
+      const planeadas = new Set(A.todos('planes').filter((p) => p.fecha >= A.fecha()).map((p) => p.tareaId));
+      hoja.innerHTML = `
+        <button class="boton boton--principal" type="button" data-nueva>+ Nueva tarea</button>
+        <h4 class="mov__dia">Pendientes (${pend.length})</h4>
+        ${pend.length ? `<ul class="tareas">${pend.map((t) => `<li>
+          <button type="button" class="b__check" data-hecha="${t.id}" aria-label="Marcar como hecha: ${esc(t.titulo)}"></button>
+          <button type="button" class="tareas__info" data-editar="${t.id}" aria-label="Editar ${esc(t.titulo)}">
+            <strong>${esc(t.titulo)}</strong><small>${t.fecha ? 'Para ' + A.cuando(t.fecha) : 'Sin fecha'} · ${A.minutos(t.duracion || 60)}${planeadas.has(t.id) ? ' · ✓ planeada' : ''}</small></button>
+          ${planeadas.has(t.id) ? '' : `<button type="button" class="boton boton--pastilla" data-planear="${t.id}">Planear</button>`}
+        </li>`).join('')}</ul>` : '<p class="nota">No tienes pendientes. ✓</p>'}
+        ${hechas.length ? `<h4 class="mov__dia">Hechas hace poco</h4><ul class="tareas">${hechas.map((t) => `<li class="tareas--hecha">
+          <button type="button" class="b__check b__check--hecha" data-deshacer="${t.id}" aria-label="Volver a pendiente: ${esc(t.titulo)}">✓</button>
+          <span class="tareas__info"><strong>${esc(t.titulo)}</strong><small>Hecha ${t.hechaEn ? A.cuando(t.hechaEn) : ''}</small></span></li>`).join('')}</ul>` : ''}`;
+      hoja.querySelector('[data-nueva]').addEventListener('click', () => Orbita.formularios.abrir('tarea'));
+      hoja.querySelectorAll('[data-hecha]').forEach((b) => b.addEventListener('click', () => { A.marcarHecha(b.dataset.hecha); pintar(hoja); }));
+      hoja.querySelectorAll('[data-deshacer]').forEach((b) => b.addEventListener('click', () => { A.actualizar('tareas', b.dataset.deshacer, { hecha: false, hechaEn: null }); pintar(hoja); }));
+      hoja.querySelectorAll('[data-editar]').forEach((b) => b.addEventListener('click', () => Orbita.formularios.abrir('tarea', null, A.todos('tareas').find((t) => t.id === b.dataset.editar))));
+      hoja.querySelectorAll('[data-planear]').forEach((b) => b.addEventListener('click', () => planear(b.dataset.planear)));
+    };
+    Orbita.app.abrirHoja('Tus tareas', () => '', (hoja) => pintar(hoja));
+  }
+
+  Orbita.agenda = { verTareas };
+
   /* ---------- Bloques ---------- */
 
   function pendientes() {
@@ -238,7 +268,7 @@ Orbita.secciones = Orbita.secciones || {};
       valor: pend.length ? (pend.length === 1 ? '1 tarea' : `${pend.length} tareas`) : '¡Al día!',
       sub: pend.length ? `Unas ${A.minutos(minutos * A.factorTiempo().factor)} de trabajo` : 'No tienes pendientes',
       lista: pend.map((t) => [esc(t.titulo) + (planeadas.has(t.id) ? ' ✓' : ''), t.fecha ? A.cuando(t.fecha) : '', 'hecha:' + t.id]),
-      acciones: [sinPlan ? { texto: 'Planear ' + esc(sinPlan.titulo), hacer: 'planear:' + sinPlan.id } : { texto: '+ Tarea', hacer: 'nuevo:tarea' }],
+      acciones: [sinPlan ? { texto: 'Planear ' + esc(sinPlan.titulo), hacer: 'planear:' + sinPlan.id } : { texto: '+ Tarea', hacer: 'nuevo:tarea' }, { texto: 'Ver todas', hacer: 'tareas' }],
       grafica: {
         serie: pend.map((t) => t.duracion || 60),
         avance: pend.length ? pend.filter((t) => planeadas.has(t.id)).length / pend.length : 1,
@@ -298,7 +328,8 @@ Orbita.secciones = Orbita.secciones || {};
   }
 
   function proximosEventos() {
-    const lista = A.todos('eventos').filter((e) => e.fecha >= A.fecha()).sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')));
+    const lista = A.todos('eventos').map((e) => Object.assign({}, e, { fecha: A.proximaVez(e) })).filter((e) => e.fecha)
+      .sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')));
     if (!lista.length) {
       return { color: 'recuerdos', etiqueta: 'Próximos eventos', vacio: { texto: 'Salidas, citas, reuniones…', boton: 'Evento', hacer: 'nuevo:evento' } };
     }
@@ -307,7 +338,7 @@ Orbita.secciones = Orbita.secciones || {};
       color: 'recuerdos',
       etiqueta: `${tipo(e.tipo).nombre} · ${A.cuando(e.fecha)}`,
       valor: esc(e.titulo),
-      sub: `${A.fechaCorta(e.fecha)}${e.hora ? ' · ' + A.hora(e.hora) : ''}`,
+      sub: `${A.fechaCorta(e.fecha)}${e.hora ? ' · ' + A.hora(e.hora) : ''}${e.repite === 'semana' ? ' · cada semana' : e.repite === 'mes' ? ' · cada mes' : ''}`,
       lista: lista.slice(1).map((x) => [esc(x.titulo), A.cuando(x.fecha)]),
       acciones: [{ texto: '+ Evento', hacer: 'nuevo:evento' }]
     };
@@ -351,6 +382,7 @@ Orbita.secciones = Orbita.secciones || {};
     if (que === 'nuevo') abrirNuevo(dato);
     else if (que === 'hecha') A.marcarHecha(dato);
     else if (que === 'planear') planear(dato);
+    else if (que === 'tareas') verTareas();
   }
 
   window.addEventListener('orbita:cambio', () => {

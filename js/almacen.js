@@ -22,15 +22,20 @@ Orbita.almacen = {
     { id: 'libre', nombre: 'Libre' }
   ],
   // Tus bolsillos: los de siempre + los que tú crees (van antes de Libre)
+  // Quita símbolos que podrían romper la página (seguridad) y deja nombres cortos
+  limpiarNombre(t) {
+    return String(t == null ? '' : t).replace(/[<>&"'`\\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  },
+
   get BOLSILLOS() {
-    const extra = Orbita.datos.leer('bolsillos-extra', []).map((e) => ({ id: e.id, nombre: e.nombre, pct: e.pct, propio: true }));
+    const extra = Orbita.datos.leer('bolsillos-extra', []).map((e) => ({ id: e.id, nombre: this.limpiarNombre(e.nombre), pct: e.pct, propio: true }));
     return this.BOLSILLOS_BASE.slice(0, 5).concat(extra, this.BOLSILLOS_BASE.slice(5));
   },
 
   // Categorías de gasto y de qué bolsillo se descuentan.
   // Si creas un bolsillo con el nombre de una categoría (ej. Comida), esos gastos salen de él.
   get CATEGORIAS() {
-    const extra = Orbita.datos.leer('bolsillos-extra', []);
+    const extra = Orbita.datos.leer('bolsillos-extra', []).map((e) => Object.assign({}, e, { nombre: this.limpiarNombre(e.nombre) }));
     const igual = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
     const base = this.CATEGORIAS_BASE.map((c) => {
       const e = extra.find((x) => igual(x.nombre, c.nombre));
@@ -127,12 +132,25 @@ Orbita.almacen = {
     return dias > 0 ? `en ${dias} días` : `hace ${-dias} días`;
   },
 
+  // ¿Están ocultos los montos? (botón 👁)
+  ocultos() {
+    return Boolean(Orbita.ajustes && Orbita.ajustes.valores && Orbita.ajustes.valores.ocultarMontos);
+  },
+
   dinero(n) {
+    if (this.ocultos()) return '$ •••••';
+    return this.dineroCampo(n);
+  },
+
+  // Para los campos donde escribes: nunca se oculta
+  dineroCampo(n) {
     return '$ ' + Math.round(n).toLocaleString('es-CO');
   },
 
   dineroCorto(n) {
+    if (this.ocultos()) return '$ •••';
     const a = Math.abs(n);
+    if (a >= 1e9) return '$ ' + Math.round(n / 1e6).toLocaleString('es-CO') + ' M'; // ej. $ 1.250 M
     if (a >= 1e6) return '$ ' + (n / 1e6).toFixed(2).replace(/\.?0+$/, '').replace('.', ',') + ' M';
     if (a >= 1e4) return '$ ' + Math.round(n / 1000) + ' mil';
     return this.dinero(n);
@@ -154,7 +172,7 @@ Orbita.almacen = {
       .filter((c) => (c.dias || []).includes(dia))
       .map((c) => ({ tipo: 'clase', coleccion: 'clases', id: c.id, titulo: c.nombre, inicio: c.inicio, fin: c.fin, lugar: c.aula, fecha: fechaTexto }));
     const eventos = this.todos('eventos')
-      .filter((e) => e.fecha === fechaTexto)
+      .filter((e) => this.ocurreEl(e, fechaTexto))
       .map((e) => ({ tipo: e.tipo || 'otro', coleccion: 'eventos', id: e.id, titulo: e.titulo, inicio: e.hora || '', fin: e.hora ? this.sumarMinutos(e.hora, 60) : '', fecha: fechaTexto }));
     const tareas = this.todos('tareas');
     const planes = this.todos('planes')
@@ -163,6 +181,29 @@ Orbita.almacen = {
       .filter(({ t }) => t)
       .map(({ p, t }) => ({ tipo: 'tarea', coleccion: 'planes', id: p.id, tareaId: t.id, hecha: t.hecha, titulo: t.titulo, inicio: p.inicio, fin: p.fin, fecha: fechaTexto }));
     return clases.concat(eventos, planes).sort((a, b) => (a.inicio || '99').localeCompare(b.inicio || '99'));
+  },
+
+  // ¿Este evento pasa este día? (una vez, cada semana o cada mes)
+  ocurreEl(e, fechaTexto) {
+    if (e.fecha === fechaTexto) return true;
+    if (!e.repite || e.repite === 'no' || fechaTexto < e.fecha) return false;
+    const a = this.aFecha(e.fecha), b = this.aFecha(fechaTexto);
+    if (e.repite === 'semana') return a.getDay() === b.getDay();
+    if (e.repite === 'mes') return a.getDate() === b.getDate();
+    return false;
+  },
+
+  // Próxima vez que pasa un evento (desde hoy), o null
+  proximaVez(e) {
+    const hoy = this.fecha();
+    if (!e.repite || e.repite === 'no') return e.fecha >= hoy ? e.fecha : null;
+    for (let i = 0; i <= 62; i++) {
+      const d = new Date();
+      d.setDate(d.getDate() + i);
+      const f = this.fecha(d);
+      if (this.ocurreEl(e, f)) return f;
+    }
+    return null;
   },
 
   // '14:30' + 90 → '16:00'
@@ -337,6 +378,8 @@ Orbita.almacen = {
 
   agregarBolsillo(nombre, pct) {
     const extra = Orbita.datos.leer('bolsillos-extra', []);
+    nombre = this.limpiarNombre(nombre);
+    if (!nombre) return;
     extra.push({ id: 'b' + Date.now().toString(36), nombre, pct: Number(pct) || 0 });
     Orbita.datos.guardar('bolsillos-extra', extra);
     window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'bolsillos' } }));

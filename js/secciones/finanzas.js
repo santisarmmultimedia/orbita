@@ -14,7 +14,6 @@ Orbita.secciones = Orbita.secciones || {};
     return f;
   };
   const letras = () => A.semana().map((d) => d.letra);
-  const nombreCategoria = (id) => (A.CATEGORIAS.find((c) => c.id === id) || { nombre: 'Otro' }).nombre;
 
   /* ---------- Bloques ---------- */
 
@@ -219,14 +218,15 @@ Orbita.secciones = Orbita.secciones || {};
 
   /* ---------- Llegó dinero ---------- */
 
-  function llegoDinero() {
+  // opciones: { yaTenia: true } deja marcada la casilla "Es dinero que ya tenía"
+  function llegoDinero(opciones = {}) {
     Orbita.app.abrirHoja('Llegó dinero', () => `
       <form class="formulario" novalidate>
         <label class="campo"><span class="campo__texto">¿Cuánto llegó?</span>
-          <input class="entrada entrada--grande" name="monto" inputmode="numeric" autocomplete="off" placeholder="$ 0"></label>
+          <input class="entrada entrada--grande" name="monto" inputmode="numeric" autocomplete="off" placeholder="$ 0" maxlength="17"></label>
         <label class="campo"><span class="campo__texto">¿De quién o de dónde?</span>
           <input class="entrada" name="de" autocomplete="off" placeholder="Mis papás, trabajo, beca…"></label>
-        <label class="campo campo--fila"><input type="checkbox" class="casilla" name="yaTenia">
+        <label class="campo campo--fila"><input type="checkbox" class="casilla" name="yaTenia" ${opciones.yaTenia ? 'checked' : ''}>
           <span class="campo__texto">Es dinero que ya tenía (no es nuevo: sin ahorro obligatorio)</span></label>
         <p class="formulario__error" role="alert" hidden></p>
         <button class="boton boton--principal" type="submit">Ver cómo repartirlo</button>
@@ -235,7 +235,7 @@ Orbita.secciones = Orbita.secciones || {};
       const form = hoja.querySelector('form');
       form.elements.monto.addEventListener('input', (e) => {
         const n = e.target.value.replace(/\D/g, '');
-        e.target.value = n ? A.dinero(Number(n)) : '';
+        e.target.value = n ? A.dineroCampo(Number(n.slice(0, 12))) : '';
       });
       setTimeout(() => form.elements.monto.focus(), 50);
       form.addEventListener('submit', (e) => {
@@ -343,12 +343,12 @@ Orbita.secciones = Orbita.secciones || {};
       : (A.CATEGORIAS.find((c) => c.id === m.categoria) || { nombre: m.tipo === 'pago' ? 'Pago' : 'Gasto' }).nombre;
     const bolsillos = Object.keys(m.cambios || {}).filter((k) => m.cambios[k]).map(nombreBolsillo);
     const hora = m.hora ? new Date(m.hora).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }) : '';
-    return `<li class="mov mov--${m.tipo}" data-mov="${m.id}" role="button" tabindex="0">
+    return `<li><button type="button" class="mov mov--${m.tipo}" data-mov="${m.id}">
       <span class="mov__icono" aria-hidden="true">${ICONOS[m.tipo] || '•'}</span>
       <span class="mov__texto"><strong>${esc(m.texto)}</strong>
         <small>${detalle}${!soloBolsillo && m.tipo !== 'movio' && bolsillos.length ? ' · ' + bolsillos.join(', ') : ''}${hora ? ' · ' + hora : ''}</small></span>
       <strong class="mov__monto">${signo ? signo + ' ' : ''}${A.dinero(monto)}</strong>
-    </li>`;
+    </button></li>`;
   }
 
   // Lista agrupada por día
@@ -447,11 +447,7 @@ Orbita.secciones = Orbita.secciones || {};
     caja.querySelectorAll('[data-mover]').forEach((b) => b.addEventListener('click', () => { estadoDinero.pestana = 'mover'; pintarDinero(); }));
     caja.querySelectorAll('[data-ajustar]').forEach((b) => b.addEventListener('click', () => { estadoDinero.pestana = 'ajustar'; pintarDinero(); }));
     caja.querySelectorAll('[data-resumen]').forEach((b) => b.addEventListener('click', () => abrirResumen(Number(b.dataset.resumen))));
-    caja.querySelectorAll('[data-mov]').forEach((li) => {
-      const abrir = () => abrirMovimiento(li.dataset.mov);
-      li.addEventListener('click', abrir);
-      li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(); } });
-    });
+    caja.querySelectorAll('[data-mov]').forEach((b) => b.addEventListener('click', () => abrirMovimiento(b.dataset.mov)));
     if (estadoDinero.pestana === 'ajustar') conectarAjustar(caja);
     caja.querySelectorAll('[data-nuevo-pago]').forEach((b) => b.addEventListener('click', () => Orbita.formularios.abrir('pago')));
     conectarPague(caja);
@@ -461,7 +457,7 @@ Orbita.secciones = Orbita.secciones || {};
       const revisar = () => { avisoAhorro.hidden = form.elements.de.value !== 'ahorro'; };
       form.elements.de.addEventListener('change', revisar);
       revisar();
-      form.elements.monto.addEventListener('input', (e) => { const n = e.target.value.replace(/\D/g, ''); e.target.value = n ? A.dinero(Number(n)) : ''; });
+      form.elements.monto.addEventListener('input', (e) => { const n = e.target.value.replace(/\D/g, ''); e.target.value = n ? A.dineroCampo(Number(n.slice(0, 12))) : ''; });
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         const de = form.elements.de.value, a = form.elements.a.value;
@@ -577,7 +573,7 @@ Orbita.secciones = Orbita.secciones || {};
 
   function conectarAjustar(caja) {
     const colchon = caja.querySelector('#colchon');
-    colchon.addEventListener('input', () => { const n = colchon.value.replace(/\D/g, ''); colchon.value = n ? A.dinero(Number(n)) : ''; });
+    colchon.addEventListener('input', () => { const n = colchon.value.replace(/\D/g, ''); colchon.value = n ? A.dineroCampo(Number(n.slice(0, 12))) : ''; });
     caja.querySelectorAll('[data-quitar-bolsillo]').forEach((b) => b.addEventListener('click', () => {
       if (!b.dataset.seguro) { b.dataset.seguro = '1'; b.textContent = '¿Seguro?'; return; }
       A.quitarBolsillo(b.dataset.quitarBolsillo);
@@ -841,10 +837,11 @@ Orbita.secciones = Orbita.secciones || {};
     const b = A.bolsillos();
     const total = A.totalCuentas();
     return `
-      <section class="fin-tengo" id="ver-dinero" role="button" tabindex="0" aria-label="Lo que tengo: ${A.dinero(total)}. Ver historial, bolsillos y deudas">
-        <span class="fin-tengo__fila"><span class="etiqueta">Lo que tengo</span><span class="fin-tengo__ver">Historial ›</span></span>
+      <section class="fin-tengo" id="ver-dinero" aria-label="Lo que tengo">
+        <span class="fin-tengo__fila"><span class="etiqueta">Lo que tengo</span>
+          <span class="fin-tengo__acciones"><button type="button" class="fin-ojo" id="ojo" aria-pressed="${A.ocultos()}" aria-label="${A.ocultos() ? 'Mostrar montos' : 'Ocultar montos'}">${A.ocultos() ? '🙈' : '👁'}</button><button type="button" class="fin-tengo__ver" id="ver-historial">Historial ›</button></span></span>
         <span class="fin-tengo__total">${A.dinero(total)}</span>
-        <div class="fin-cuentas">
+        <div class="fin-cuentas" tabindex="0" role="group" aria-label="Bolsillos (desliza para ver todos)">
           ${A.BOLSILLOS.map((x) => `<div class="fin-cuenta"><span>${x.nombre}</span><strong>${b[x.id] < 0 ? '− ' : ''}${A.dineroCorto(Math.abs(b[x.id]))}</strong></div>`).join('')}
         </div>
       </section>
@@ -877,9 +874,13 @@ Orbita.secciones = Orbita.secciones || {};
     }));
     zona.querySelectorAll('[data-apartar]').forEach((b) => b.addEventListener('click', ofrecerApartar));
     conectarPague(zona);
+    document.getElementById('ojo').addEventListener('click', () => {
+      Orbita.ajustes.cambiar('ocultarMontos', !A.ocultos());
+      Orbita.app.dibujar();
+    });
     const verDinero = document.getElementById('ver-dinero');
     verDinero.addEventListener('click', (e) => { if (!e.target.closest('button')) abrirDinero('historial'); });
-    verDinero.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirDinero('historial'); } });
+    document.getElementById('ver-historial').addEventListener('click', () => abrirDinero('historial'));
     zona.querySelectorAll('[data-nuevo-pago]').forEach((b) => b.addEventListener('click', () => Orbita.formularios.abrir('pago')));
     zona.querySelectorAll('[data-editar-pago]').forEach((b) => b.addEventListener('click', () => {
       Orbita.formularios.abrir('pago', null, A.todos('pagos').find((p) => p.id === b.dataset.editarPago));

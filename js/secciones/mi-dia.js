@@ -134,7 +134,7 @@ Orbita.secciones = Orbita.secciones || {};
       valor: pend.length ? (pend.length === 1 ? '1 tarea' : `${pend.length} tareas`) : '¡Al día!',
       sub: pend.length ? 'La más urgente: ' + esc(pend[0].titulo) : 'No tienes pendientes',
       lista: pend.map((t) => [esc(t.titulo), t.fecha ? A.cuando(t.fecha) : '', 'hecha:' + t.id]),
-      acciones: [{ texto: '+ Tarea', hacer: 'nuevo:tarea' }],
+      acciones: [{ texto: '+ Tarea', hacer: 'nuevo:tarea' }, { texto: 'Ver todas', hacer: 'tareas' }],
       grafica: {
         serie: semana.map(({ fecha }) => todas.filter((t) => t.hechaEn === fecha).length),
         etiquetas: letras(),
@@ -258,6 +258,7 @@ Orbita.secciones = Orbita.secciones || {};
     if (que === 'nuevo') Orbita.formularios.abrir(dato);
     else if (que === 'fotos') Orbita.recuerdos.agregarFotos();
     else if (que === 'llego') Orbita.finanzas.llegoDinero();
+    else if (que === 'tareas') Orbita.agenda.verTareas();
     else if (que === 'apartar') Orbita.finanzas.ofrecerApartar();
     else if (que === 'apartarMeta') Orbita.finanzas.ofrecerMeta(dato);
     else if (que === 'usarAhorro') Orbita.finanzas.ofrecerAhorro();

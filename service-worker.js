@@ -3,7 +3,7 @@
    IMPORTANTE: cada vez que cambies un archivo, sube el número de VERSION
    para que el iPhone descargue la versión nueva. */
 
-const VERSION = 'orbita-v18';
+const VERSION = 'orbita-v19';
 
 const ARCHIVOS = [
   './',
@@ -24,6 +24,7 @@ const ARCHIVOS = [
   'js/secciones/finanzas.js',
   'js/secciones/musica.js',
   'js/secciones/recuerdos.js',
+  'js/bienvenida.js',
   'js/app.js',
   'iconos/icono-180.png',
   'iconos/icono-192.png',
@@ -59,5 +60,16 @@ self.addEventListener('fetch', (evento) => {
         return respuesta;
       })
       .catch(() => caches.match(evento.request).then((guardado) => guardado || caches.match('index.html')))
+  );
+});
+
+// Tocar un aviso de pago abre la app
+self.addEventListener('notificationclick', (evento) => {
+  evento.notification.close();
+  evento.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((ventanas) => {
+      const abierta = ventanas.find((v) => 'focus' in v);
+      return abierta ? abierta.focus() : self.clients.openWindow('./');
+    })
   );
 });

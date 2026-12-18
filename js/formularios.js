@@ -38,7 +38,8 @@ Orbita.formularios = {
         { id: 'titulo', texto: '¿Qué es?', tipo: 'texto', obligatorio: true, ejemplo: 'Salida con amigos' },
         { id: 'tipo', texto: 'Tipo', tipo: 'elegir', opciones: [['salida', 'Salida'], ['cita', 'Cita'], ['reunion', 'Reunión'], ['trabajo', 'Trabajo'], ['otro', 'Otro']] },
         { id: 'fecha', texto: 'Día', tipo: 'fecha', obligatorio: true, hoy: true },
-        { id: 'hora', texto: 'Hora (opcional)', tipo: 'hora' }
+        { id: 'hora', texto: 'Hora (opcional)', tipo: 'hora' },
+        { id: 'repite', texto: '¿Se repite?', tipo: 'elegir', opciones: [['no', 'Una vez'], ['semana', 'Cada semana'], ['mes', 'Cada mes']] }
       ]
     },
     clase: {
@@ -80,7 +81,7 @@ Orbita.formularios = {
     const etiqueta = `<span class="campo__texto">${c.texto}</span>`;
     switch (c.tipo) {
       case 'dinero':
-        return `<label class="campo">${etiqueta}<input class="entrada" id="${id}" name="${c.id}" inputmode="numeric" autocomplete="off" placeholder="$ 0"></label>`;
+        return `<label class="campo">${etiqueta}<input class="entrada" id="${id}" name="${c.id}" inputmode="numeric" autocomplete="off" placeholder="$ 0" maxlength="17"></label>`;
       case 'fecha':
         return `<label class="campo">${etiqueta}<input class="entrada" id="${id}" name="${c.id}" type="date" value="${c.hoy ? Orbita.almacen.fecha() : ''}"></label>`;
       case 'hora':
@@ -101,7 +102,7 @@ Orbita.formularios = {
             ${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button class="opcion" type="button" data-dia="${d}" aria-pressed="false" aria-label="${Orbita.almacen.DIAS[d]}" style="min-height: 44px; padding: 0">${'LMXJVSD'[(d + 6) % 7]}</button>`).join('')}
           </div></fieldset>`;
       default:
-        return `<label class="campo">${etiqueta}<input class="entrada" id="${id}" name="${c.id}" autocomplete="off" placeholder="${c.ejemplo || ''}"></label>`;
+        return `<label class="campo">${etiqueta}<input class="entrada" id="${id}" name="${c.id}" autocomplete="off" maxlength="60" placeholder="${c.ejemplo || ''}"></label>`;
     }
   },
 
@@ -128,7 +129,7 @@ Orbita.formularios = {
           if (c.tipo === 'dias') form.querySelectorAll('[data-dia]').forEach((b) => b.setAttribute('aria-pressed', v.includes(Number(b.dataset.dia))));
           else if (c.tipo === 'elegir') form.querySelectorAll(`[data-elegir="${c.id}"]`).forEach((b) => b.setAttribute('aria-pressed', b.dataset.valor === String(v)));
           else if (c.tipo === 'si-no') form.elements[c.id].checked = Boolean(v);
-          else if (c.tipo === 'dinero') form.elements[c.id].value = Orbita.almacen.dinero(v);
+          else if (c.tipo === 'dinero') form.elements[c.id].value = Orbita.almacen.dineroCampo(v);
           else if (form.elements[c.id]) form.elements[c.id].value = v;
         });
       }
@@ -148,7 +149,7 @@ Orbita.formularios = {
       // Dinero: muestra los puntos de mil mientras escribes
       form.querySelectorAll('[inputmode="numeric"]').forEach((input) => input.addEventListener('input', () => {
         const n = input.value.replace(/\D/g, '');
-        input.value = n ? Orbita.almacen.dinero(Number(n)) : '';
+        input.value = n ? Orbita.almacen.dineroCampo(Number(n.slice(0, 12))) : ''; // máximo 12 cifras
       }));
       const primero = form.querySelector('input:not([type="checkbox"])');
       if (primero) setTimeout(() => primero.focus(), 50);

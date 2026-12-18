@@ -17,7 +17,7 @@ Orbita.ajustes = {
     { id: 1, nombre: 'Grande',     escala: 1.12 },
     { id: 2, nombre: 'Muy grande', escala: 1.25 }
   ],
-  POR_DEFECTO: { nombre: 'Santi', tema: 'auto', paleta: 'medianoche', tamano: 0, contraste: false, reducir: false },
+  POR_DEFECTO: { nombre: 'Santi', tema: 'auto', paleta: 'medianoche', tamano: 0, contraste: false, reducir: false, ocultarMontos: false, avisosPagos: false },
 
   valores: null,
 
