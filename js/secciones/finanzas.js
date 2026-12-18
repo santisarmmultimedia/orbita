@@ -45,26 +45,25 @@ Orbita.secciones = Orbita.secciones || {};
   }
 
   function pagos() {
-    const lista = A.pagosPendientes();
-    if (!lista.length) {
-      return { color: 'normal', etiqueta: 'Próximos pagos', vacio: { texto: 'Anota lo que pagas cada mes.', boton: 'Pago', hacer: 'nuevo:pago' } };
+    const d = A.estadoDeudas();
+    if (!d.lista.length) {
+      return { color: 'normal', etiqueta: 'Pagos y deudas', vacio: { texto: 'Anota lo que pagas y lo que debes.', boton: 'Pago', hacer: 'nuevo:pago' } };
     }
-    const mes = lista.filter((p) => A.diasEntre(A.fecha(), p.fecha) <= 30);
-    const totalMes = mes.reduce((a, p) => a + p.monto, 0);
-    const cubierto = Math.max(0, A.bolsillos().pagos);
+    const primero = d.lista[0];
     return {
-      color: 'normal',
-      etiqueta: 'Próximos pagos',
-      valor: A.dinero(totalMes),
-      valorCorto: A.dineroCorto(totalMes),
-      sub: `Este mes · tienes ${A.dinero(cubierto)} en Pagos`,
-      lista: lista.map((p) => [esc(p.nombre) + ' · ' + A.cuando(p.fecha), A.dinero(p.monto)]),
-      acciones: [{ texto: 'Pagué ' + esc(lista[0].nombre), hacer: 'pagado:' + lista[0].id }, { texto: '+ Pago', hacer: 'nuevo:pago' }],
+      color: d.faltaUrgente > 0 ? 'suave' : 'normal',
+      etiqueta: 'Pagos y deudas',
+      valor: A.dinero(d.total),
+      valorCorto: A.dineroCorto(d.total),
+      sub: `Apartado ${A.dineroCorto(d.apartado)} · falta ${A.dineroCorto(d.falta)}`,
+      lista: d.lista.map((p) => [esc(p.nombre) + ' · ' + A.cuando(p.fecha), p.falta ? 'falta ' + A.dineroCorto(p.falta) : '✓']),
+      acciones: [{ texto: 'Pagué ' + esc(primero.nombre), hacer: 'pagado:' + primero.id }, { texto: '+ Pago', hacer: 'nuevo:pago' }],
       grafica: {
-        serie: mes.map((p) => p.monto),
-        avance: totalMes ? Math.min(1, cubierto / totalMes) : 1,
-        partes: mes.map((p) => [esc(p.nombre), p.monto]),
-        resumen: `${A.dinero(cubierto)} cubiertos de ${A.dinero(totalMes)}`
+        serie: d.lista.map((p) => p.monto),
+        avance: d.total ? d.apartado / d.total : 1,
+        partes: [['Apartado', d.apartado], ['Falta', d.falta]],
+        resumen: `${A.dinero(d.apartado)} apartados de ${A.dinero(d.total)}`,
+        auto: { s: 'anillo', m: 'anillo', l: 'dona' }
       }
     };
   }
@@ -169,7 +168,7 @@ Orbita.secciones = Orbita.secciones || {};
 
   Orbita.bloques.registrar('finanzas', {
     bolsillos:   { nombre: 'Bolsillos', descripcion: 'Cómo está repartido tu dinero', inicial: true, tamano: 'l', dibujar: B(bolsillos, true) },
-    pagos:       { nombre: 'Próximos pagos', descripcion: 'Lo que vence este mes', inicial: true, tamano: 'm', dibujar: B(pagos, true) },
+    pagos:       { nombre: 'Pagos y deudas', descripcion: 'Lo que debes y lo apartado', inicial: true, tamano: 'm', dibujar: B(pagos, true) },
     gastosMes:   { nombre: 'Gastos del mes', descripcion: 'Por categoría', inicial: true, tamano: 'm', dibujar: B(gastosMes, true) },
     ahorro:      { nombre: 'Ahorro', descripcion: 'Lo que llevas ahorrado', inicial: true, tamano: 's', dibujar: B(ahorro, true) },
     movimientos: { nombre: 'Movimientos', descripcion: 'Lo que entra y sale', inicial: true, tamano: 's', dibujar: B(movimientos, true) },
@@ -288,6 +287,77 @@ Orbita.secciones = Orbita.secciones || {};
     Orbita.bloques.guardarOrden('finanzas', orden);
   }
 
+  // Qué periodo mira la tarjeta de gastos
+  const estado = { periodo: 'hoy' };
+
+  // Tarjeta fija: pagos y deudas
+  function tarjetaDeudas() {
+    const d = A.estadoDeudas();
+    if (!d.lista.length) {
+      return `<section class="fin-tarjeta">
+        <div class="fin-tarjeta__cabeza"><span class="etiqueta">Pagos y deudas</span>
+          <button class="boton boton--pastilla" type="button" data-nuevo-pago>+ Agregar</button></div>
+        <p class="nota" style="margin: 0">No debes nada. Anota tus pagos y deudas, aunque sean para dentro de meses.</p>
+      </section>`;
+    }
+    const aviso = d.faltaUrgente > 0
+      ? `<p class="fin-aviso fin-aviso--rojo">⚠ Si no te entra más dinero antes del ${A.fechaCorta(d.proxima.fecha)}, te faltan <strong>${A.dinero(d.faltaUrgente)}</strong>.</p>`
+      : d.falta > 0
+        ? `<p class="fin-aviso">Lo de este mes está cubierto. Para lo que viene te faltan ${A.dinero(d.falta)}: lo voy apartando cada vez que llegue dinero.</p>`
+        : '<p class="fin-aviso fin-aviso--bien">✓ Todo está cubierto.</p>';
+    return `<section class="fin-tarjeta">
+      <div class="fin-tarjeta__cabeza"><span class="etiqueta">Pagos y deudas</span>
+        <button class="boton boton--pastilla" type="button" data-nuevo-pago>+ Agregar</button></div>
+      <div class="fin-cifras">
+        <div><span>Debes</span><strong>${A.dinero(d.total)}</strong></div>
+        <div><span>Apartado</span><strong>${A.dinero(d.apartado)}</strong></div>
+        <div><span>Falta</span><strong class="${d.falta ? 'fin-rojo' : ''}">${A.dinero(d.falta)}</strong></div>
+      </div>
+      <div class="fin-barra" role="img" aria-label="${Math.round((d.apartado / d.total) * 100)} % apartado"><i style="width: ${(d.apartado / d.total) * 100}%"></i></div>
+      ${aviso}
+      <ul class="fin-lista">
+        ${d.lista.slice(0, 4).map((p) => `<li><button type="button" data-editar-pago="${p.id}">
+          <span class="fin-chip ${p.tipo === 'deuda' ? 'fin-chip--deuda' : ''}">${p.tipo === 'deuda' ? 'Deuda' : 'Pago'}</span>
+          <span class="fin-lista__nombre">${esc(p.nombre)}<small>${p.dias < 0 ? 'Vencido' : A.cuando(p.fecha)} · ${A.fechaCorta(p.fecha)}</small></span>
+          <strong>${A.dinero(p.monto)}<small>${p.falta ? 'falta ' + A.dineroCorto(p.falta) : '✓ cubierto'}</small></strong>
+        </button></li>`).join('')}
+      </ul>
+      ${d.lista.length > 4 ? `<p class="nota" style="margin: 0">y ${d.lista.length - 4} más</p>` : ''}
+    </section>`;
+  }
+
+  // Tarjeta fija: gastos de hoy, la semana o el mes, comparados con el periodo anterior
+  function tarjetaGastos() {
+    const p = estado.periodo;
+    const ahora = A.cuenta(p);
+    const antes = A.cuenta(p, 1);
+    const nombres = { hoy: ['Hoy', 'ayer'], semana: ['Semana', 'la semana pasada'], mes: ['Mes', 'el mes pasado'] };
+    let comparar = '';
+    if (antes.gasto > 0) {
+      const cambio = Math.round(((ahora.gasto - antes.gasto) / antes.gasto) * 100);
+      comparar = cambio === 0 ? `Igual que ${nombres[p][1]}` : `${cambio > 0 ? '↑' : '↓'} ${Math.abs(cambio)} % que ${nombres[p][1]}`;
+    }
+    const porCategoria = A.CATEGORIAS.map((c) => [c.nombre, ahora.gastos.filter((g) => g.categoria === c.id).reduce((a, g) => a + g.monto, 0)])
+      .filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
+    const ultimos = ahora.gastos.slice().reverse().slice(0, 3);
+    return `<section class="fin-tarjeta">
+      <div class="fin-tarjeta__cabeza"><span class="etiqueta">Gastos y cuenta</span>
+        <div class="pestanas pestanas--fin" role="tablist">
+          ${['hoy', 'semana', 'mes'].map((x) => `<button type="button" role="tab" data-periodo="${x}" aria-selected="${x === p}">${nombres[x][0]}</button>`).join('')}
+        </div></div>
+      <div class="fin-gasto"><span>Gastaste</span><strong>${A.dinero(ahora.gasto)}</strong>${comparar ? `<small>${comparar}</small>` : ''}</div>
+      <div class="fin-cifras fin-cifras--4">
+        <div><span>Entró</span><strong>${A.dineroCorto(ahora.entro)}</strong></div>
+        <div><span>Ahorraste</span><strong>${A.dineroCorto(ahora.ahorro)}</strong></div>
+        <div><span>Para pagos</span><strong>${A.dineroCorto(ahora.pagos)}</strong></div>
+        <div><span>Pagaste</span><strong>${A.dineroCorto(ahora.pagado)}</strong></div>
+      </div>
+      ${porCategoria.length ? `<div class="fin-categorias">${porCategoria.map(([n, m]) => `<span>${n} <strong>${A.dineroCorto(m)}</strong></span>`).join('')}</div>` : ''}
+      ${ultimos.length ? `<ul class="fin-lista fin-lista--simple">${ultimos.map((g) => `<li><span>${esc(g.descripcion)}<small>${(A.CATEGORIAS.find((c) => c.id === g.categoria) || { nombre: 'Otro' }).nombre}${p !== 'hoy' ? ' · ' + A.fechaCorta(g.fecha) : ''}</small></span><strong>− ${A.dinero(g.monto)}</strong></li>`).join('')}</ul>`
+        : `<p class="nota" style="margin: 0">Sin gastos ${p === 'hoy' ? 'hoy' : p === 'semana' ? 'esta semana' : 'este mes'}.</p>`}
+    </section>`;
+  }
+
   function arriba() {
     const cuentas = A.todos('cuentas');
     const total = A.totalCuentas();
@@ -305,6 +375,8 @@ Orbita.secciones = Orbita.secciones || {};
         <button class="boton boton--principal fin-boton" type="button" id="llego">↓ Llegó dinero</button>
         <button class="boton fin-boton" type="button" id="gaste">↑ Gasté</button>
       </div>
+      ${tarjetaGastos()}
+      ${tarjetaDeudas()}
       ${A.todos('metas').length ? '' : '<button class="boton boton--pastilla anotar" type="button" id="nueva-meta">+ Meta de compra</button>'}`;
   }
 
@@ -316,6 +388,15 @@ Orbita.secciones = Orbita.secciones || {};
     zona.querySelector('[data-nueva-cuenta]').addEventListener('click', () => Orbita.formularios.abrir('cuenta'));
     document.getElementById('llego').addEventListener('click', llegoDinero);
     document.getElementById('gaste').addEventListener('click', () => Orbita.formularios.abrir('gasto'));
+    zona.querySelectorAll('[data-periodo]').forEach((b) => b.addEventListener('click', () => {
+      estado.periodo = b.dataset.periodo;
+      zona.innerHTML = arriba();
+      conectarArriba();
+    }));
+    zona.querySelectorAll('[data-nuevo-pago]').forEach((b) => b.addEventListener('click', () => Orbita.formularios.abrir('pago')));
+    zona.querySelectorAll('[data-editar-pago]').forEach((b) => b.addEventListener('click', () => {
+      Orbita.formularios.abrir('pago', null, A.todos('pagos').find((p) => p.id === b.dataset.editarPago));
+    }));
     const meta = document.getElementById('nueva-meta');
     if (meta) meta.addEventListener('click', () => Orbita.formularios.abrir('meta'));
   }

@@ -463,3 +463,36 @@ img[data-foto]:not([src]) { visibility: hidden; }
   position: fixed; left: 50%; bottom: calc(96px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 200;
   padding: 10px 18px; border-radius: 999px; background: var(--texto); color: var(--fondo); font-weight: 800; font-size: 0.875rem;
 }
+
+/* ---------- Finanzas: gastos arriba, deudas y cuenta por periodo ---------- */
+.fin-tarjeta { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: var(--radio-tarjeta); background: var(--superficie); border: 1px solid var(--borde); }
+.fin-tarjeta__cabeza { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.fin-tarjeta__cabeza .etiqueta { color: var(--finanzas); }
+.fin-tarjeta__cabeza .boton--pastilla { min-height: 34px; color: var(--acento); }
+.pestanas--fin { flex: none; grid-template-columns: repeat(3, auto); padding: 3px; }
+.pestanas--fin button { min-height: 32px; padding: 0 12px; font-size: 0.8125rem; }
+.pestanas--fin button[aria-selected="true"] { background: var(--finanzas-relleno); }
+.fin-gasto { display: flex; flex-direction: column; }
+.fin-gasto span, .fin-cifras span { font-size: 0.75rem; font-weight: 700; color: var(--texto-suave); }
+.fin-gasto strong { font-size: 1.75rem; font-weight: 800; line-height: 1.15; }
+.fin-gasto small { font-size: 0.8125rem; font-weight: 700; color: var(--texto-suave); }
+.fin-cifras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.fin-cifras--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.fin-cifras > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 12px; background: color-mix(in srgb, var(--texto) 6%, transparent); min-width: 0; }
+.fin-cifras strong { font-size: 0.9375rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fin-rojo { color: var(--peligro, #ff6b6b); }
+.fin-barra { height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--texto) 10%, transparent); overflow: hidden; }
+.fin-barra i { display: block; height: 100%; border-radius: inherit; background: var(--finanzas); }
+.fin-aviso { margin: 0; padding: 10px 12px; border-radius: 12px; font-size: 0.8125rem; line-height: 1.4; background: color-mix(in srgb, var(--texto) 6%, transparent); }
+.fin-aviso--rojo { background: color-mix(in srgb, var(--peligro, #ff6b6b) 16%, transparent); color: var(--texto); }
+.fin-aviso--bien { color: var(--finanzas); font-weight: 700; }
+.fin-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.fin-lista li + li { border-top: 1px solid var(--borde); }
+.fin-lista button, .fin-lista--simple li { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 0; border: none; background: none; color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+.fin-lista small { display: block; font-size: 0.75rem; font-weight: 500; color: var(--texto-suave); }
+.fin-lista__nombre, .fin-lista--simple li > span { flex: 1; min-width: 0; }
+.fin-lista strong { text-align: right; white-space: nowrap; }
+.fin-chip { flex: none; padding: 3px 8px; border-radius: 999px; font-size: 0.6875rem; font-weight: 800; background: color-mix(in srgb, var(--finanzas) 20%, transparent); color: var(--finanzas); }
+.fin-chip--deuda { background: color-mix(in srgb, var(--peligro, #ff6b6b) 18%, transparent); color: var(--peligro, #ff6b6b); }
+.fin-categorias { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.75rem; }
+.fin-categorias span { padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--texto) 6%, transparent); }

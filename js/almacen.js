@@ -14,7 +14,7 @@ Orbita.almacen = {
   // Bolsillos: partes de tu dinero con un uso (el dinero sigue en tus cuentas)
   BOLSILLOS: [
     { id: 'ahorro', nombre: 'Ahorro' },
-    { id: 'pagos', nombre: 'Pagos' },
+    { id: 'pagos', nombre: 'Pagos y deudas' },
     { id: 'transporte', nombre: 'Transporte' },
     { id: 'salidas', nombre: 'Salidas' },
     { id: 'metas', nombre: 'Metas' },
@@ -310,39 +310,137 @@ Orbita.almacen = {
     return this.todos('gastos').filter((g) => g.categoria === categoria && g.fecha >= desde).reduce((a, g) => a + g.monto, 0);
   },
 
-  // Propone cómo repartir lo que llegó. Devuelve [{ id, nombre, monto, minimo, porque }]
+  // Pagos y deudas pendientes con cuánto tienen ya apartado (el bolsillo Pagos cubre primero lo que vence antes)
+  cobertura() {
+    let apartado = Math.max(0, this.bolsillos().pagos);
+    return this.pagosPendientes().map((p) => {
+      const cubierto = Math.min(apartado, p.monto);
+      apartado -= cubierto;
+      const dias = this.diasEntre(this.fecha(), p.fecha);
+      return Object.assign({}, p, { cubierto, falta: p.monto - cubierto, dias });
+    });
+  },
+
+  // Resumen de pagos y deudas: cuánto debes, cuánto está apartado y qué falta
+  estadoDeudas() {
+    const lista = this.cobertura();
+    const suma = (l, campo) => l.reduce((a, p) => a + p[campo], 0);
+    const urgentes = lista.filter((p) => p.dias <= 30);
+    const sinCubrir = lista.filter((p) => p.falta > 0);
+    return {
+      lista,
+      total: suma(lista, 'monto'),
+      deudas: suma(lista.filter((p) => p.tipo === 'deuda'), 'monto'),
+      apartado: suma(lista, 'cubierto'),
+      falta: suma(lista, 'falta'),
+      faltaUrgente: suma(urgentes, 'falta'),
+      proxima: sinCubrir[0] || null
+    };
+  },
+
+  // Propone cómo repartir lo que llegó. Devuelve [{ id, nombre, monto, minimo, porque, desdeAhorro? }]
+  // Orden: ahorro obligatorio → pagos y deudas de este mes (si no alcanza, usa ahorro) → deudas a futuro según el tiempo → lo demás
   analizar(monto) {
     const mil = (n) => Math.max(0, Math.round(n / 1000) * 1000);
     const b = this.bolsillos();
     const pct = this.porcentajeAhorro(monto);
-    const partes = [];
-    let resto = monto;
-    const poner = (id, cantidad, porque, minimo = 0) => {
+    const nombre = (id) => this.BOLSILLOS.find((x) => x.id === id).nombre;
+
+    // 1. Ahorro obligatorio
+    let ahorro = Math.min(monto, Math.ceil((monto * pct) / 1000) * 1000);
+    let resto = monto - ahorro;
+    let porqueAhorro = `Obligatorio: ${Math.round(pct * 100)} % porque llegaron ${monto < 300000 ? 'menos de $ 300.000' : monto <= 1000000 ? 'entre $ 300.000 y $ 1.000.000' : 'más de $ 1.000.000'}`;
+
+    // 2. Pagos y deudas que vencen en 30 días (o ya vencidos): completos
+    const lista = this.cobertura().filter((p) => p.falta > 0);
+    const urgentes = lista.filter((p) => p.dias <= 30);
+    const futuras = lista.filter((p) => p.dias > 30);
+    const faltaUrgente = urgentes.reduce((a, p) => a + p.falta, 0);
+    let paraPagos = Math.min(faltaUrgente, resto);
+    resto -= paraPagos;
+    let desdeAhorro = 0;
+    if (paraPagos < faltaUrgente) {
+      // No alcanza: el pago va primero, se usa el ahorro de esta plata y, si hace falta, el ahorro guardado
+      const delNuevo = Math.min(ahorro, faltaUrgente - paraPagos);
+      ahorro -= delNuevo;
+      paraPagos += delNuevo;
+      desdeAhorro = Math.min(Math.max(0, b.ahorro), faltaUrgente - paraPagos);
+      porqueAhorro = delNuevo
+        ? `Bajó ${this.dinero(delNuevo)} para cubrir ${urgentes[0].nombre}, que vence ${this.cuando(urgentes[0].fecha)}`
+        : porqueAhorro;
+    }
+    const porquePagos = [];
+    if (urgentes.length) porquePagos.push(`${urgentes.slice(0, 2).map((p) => p.nombre).join(' y ')}${urgentes.length > 2 ? ' y más' : ''} (este mes)`);
+
+    // 3. Deudas a futuro: una cuota según los meses que faltan (vence pronto → más; falta mucho → menos)
+    let cuotas = 0;
+    futuras.forEach((p) => { cuotas += p.falta / Math.max(1, Math.ceil(p.dias / 30)); });
+    const paraFuturo = Math.min(mil(cuotas), resto);
+    resto -= paraFuturo;
+    paraPagos += paraFuturo;
+    if (paraFuturo > 0) porquePagos.push(`una parte de ${futuras[0].nombre}${futuras.length > 1 ? ' y otras' : ''} (${this.cuando(futuras[0].fecha)})`);
+
+    const partes = [
+      { id: 'ahorro', nombre: nombre('ahorro'), monto: ahorro, minimo: ahorro, porque: porqueAhorro },
+      {
+        id: 'pagos', nombre: nombre('pagos'), monto: paraPagos, minimo: 0, desdeAhorro,
+        porque: (porquePagos.length ? 'Para ' + porquePagos.join(' y ') : 'No tienes pagos ni deudas pendientes') +
+          (desdeAhorro ? `. Faltaban ${this.dinero(desdeAhorro)}: los tomo de tu ahorro guardado` : '') +
+          (faltaUrgente - paraPagos + paraFuturo - desdeAhorro > 0 ? `. ⚠ Aún faltan ${this.dinero(faltaUrgente - (paraPagos - paraFuturo) - desdeAhorro)} para lo de este mes` : '')
+      }
+    ];
+    const base = resto;
+    const poner = (id, cantidad, porque) => {
       cantidad = Math.min(mil(cantidad), resto);
       resto -= cantidad;
-      partes.push({ id, nombre: this.BOLSILLOS.find((x) => x.id === id).nombre, monto: cantidad, minimo, porque });
+      partes.push({ id, nombre: nombre(id), monto: cantidad, minimo: 0, porque });
     };
 
-    const ahorro = Math.min(monto, Math.ceil((monto * pct) / 1000) * 1000);
-    poner('ahorro', ahorro, `Obligatorio: ${Math.round(pct * 100)} % porque llegaron ${monto < 300000 ? 'menos de $ 300.000' : monto <= 1000000 ? 'entre $ 300.000 y $ 1.000.000' : 'más de $ 1.000.000'}`, Math.min(monto, ahorro));
-    const base = resto;
-
-    const pagos = this.pagosPendientes().filter((p) => this.diasEntre(this.fecha(), p.fecha) <= 30);
-    const faltaPagos = pagos.reduce((a, p) => a + p.monto, 0) - Math.max(0, b.pagos);
-    poner('pagos', Math.min(Math.max(0, faltaPagos), base * 0.6),
-      pagos.length ? `Para ${pagos.slice(0, 2).map((p) => p.nombre).join(' y ')}${pagos.length > 2 ? ' y más' : ''}${faltaPagos <= 0 ? ' (ya está cubierto)' : ''}` : 'No tienes pagos este mes');
-
+    // 4. Lo demás, con lo que queda
     [['transporte', 0.15, 0.35], ['salidas', 0.15, 0.3]].forEach(([id, inicial, tope]) => {
       const usual = this.gastado30(id);
       const cantidad = usual > 0 ? Math.min(Math.max(0, usual - Math.max(0, b[id])), base * tope) : base * inicial;
+      if (resto <= 0) return poner(id, 0, 'No alcanzó: primero van los pagos');
       poner(id, cantidad, usual > 0 ? `Sueles gastar ${this.dinero(usual)} al mes` : `${Math.round(inicial * 100)} % mientras aprendo tus gastos`);
     });
-
     const metas = this.todos('metas');
     if (metas.length) poner('metas', base * 0.1, `10 % para ${metas.length === 1 ? metas[0].nombre : metas.length + ' metas'}`);
-
     partes.push({ id: 'libre', nombre: 'Libre', monto: resto, minimo: 0, porque: 'Lo que sobra, para lo que quieras' });
     return partes;
+  },
+
+  /* ---------- Cuenta por periodo (hoy, semana, mes) ---------- */
+
+  // Fechas [desde, hasta] de un periodo; atras = 1 es el periodo anterior
+  periodo(tipo, atras = 0) {
+    const hoy = new Date();
+    if (tipo === 'hoy') {
+      const d = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - atras);
+      return [this.fecha(d), this.fecha(d)];
+    }
+    if (tipo === 'semana') {
+      const lunes = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - ((hoy.getDay() + 6) % 7) - 7 * atras);
+      return [this.fecha(lunes), this.fecha(new Date(lunes.getFullYear(), lunes.getMonth(), lunes.getDate() + 6))];
+    }
+    const inicio = new Date(hoy.getFullYear(), hoy.getMonth() - atras, 1);
+    return [this.fecha(inicio), this.fecha(new Date(inicio.getFullYear(), inicio.getMonth() + 1, 0))];
+  },
+
+  // Entró, gastaste, ahorraste y apartaste para pagos en un periodo
+  cuenta(tipo, atras = 0) {
+    const [desde, hasta] = this.periodo(tipo, atras);
+    const dentro = (x) => x.fecha >= desde && x.fecha <= hasta;
+    const ingresos = this.todos('ingresos').filter(dentro);
+    const gastos = this.todos('gastos').filter(dentro);
+    const suma = (l, f) => l.reduce((a, x) => a + (f(x) || 0), 0);
+    return {
+      desde, hasta, gastos,
+      entro: suma(ingresos, (i) => i.monto),
+      gasto: suma(gastos, (g) => g.monto),
+      ahorro: suma(ingresos, (i) => (i.reparto.ahorro || 0) - (i.desdeAhorro || 0)),
+      pagos: suma(ingresos, (i) => (i.reparto.pagos || 0) + (i.desdeAhorro || 0)) ,
+      pagado: suma(gastos.filter((g) => g.categoria === 'pagos'), (g) => g.monto)
+    };
   },
 
   // Guarda lo que llegó: suma a la cuenta, llena los bolsillos y reparte lo de metas
@@ -350,6 +448,9 @@ Orbita.almacen = {
     const b = this.bolsillos();
     const reparto = {};
     partes.forEach((p) => { b[p.id] += p.monto; reparto[p.id] = p.monto; });
+    // Si faltaba para un pago de este mes, pasa del ahorro guardado al bolsillo Pagos
+    const desdeAhorro = (partes.find((p) => p.id === 'pagos') || {}).desdeAhorro || 0;
+    if (desdeAhorro) { b.ahorro -= desdeAhorro; b.pagos += desdeAhorro; }
     this.guardarBolsillos(b);
     if (reparto.metas) {
       const pendientes = this.todos('metas').filter((m) => m.ahorrado < m.precio);
@@ -359,7 +460,7 @@ Orbita.almacen = {
     }
     const cuenta = this.todos('cuentas').find((x) => x.id === datos.cuentaId);
     if (cuenta) this.actualizar('cuentas', cuenta.id, { saldo: cuenta.saldo + datos.monto });
-    return this.agregar('ingresos', Object.assign({ fecha: this.fecha() }, datos, { reparto }));
+    return this.agregar('ingresos', Object.assign({ fecha: this.fecha() }, datos, { reparto, desdeAhorro }));
   },
 
   // Meta comprada: se anota el gasto, sale del bolsillo Metas y la meta se quita
