@@ -203,7 +203,7 @@ Orbita.app = {
     aviso.setAttribute('role', 'status');
     aviso.textContent = texto;
     document.body.appendChild(aviso);
-    setTimeout(() => aviso.remove(), 4000);
+    setTimeout(() => aviso.remove(), Math.max(4000, texto.length * 70)); // más tiempo si el texto es largo
   },
 
   cambiarAjuste(clave, valor) {

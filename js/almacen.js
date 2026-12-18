@@ -301,23 +301,38 @@ Orbita.almacen = {
     return this.agregar('gastos', Object.assign({ fecha: this.fecha() }, datos, { categoria: categoria.id, bolsillo, falto: r.falta }));
   },
 
-  // Saca dinero de un bolsillo sin dejarlo en negativo: lo que falte sale de Libre.
-  // Devuelve { deLibre, falta } (falta = lo que no alcanzó ni con Libre)
+  // Saca dinero sin dejar ningún bolsillo en negativo. Si el bolsillo no alcanza, sigue con los demás
+  // en este orden (el Ahorro de último). Así el total de arriba siempre baja lo que gastaste.
+  // Devuelve { usados: { bolsillo: monto }, falta } (falta = lo que no alcanzó con nada)
+  ORDEN_SACAR: ['libre', 'salidas', 'transporte', 'metas', 'pagos', 'ahorro'],
+
   sacar(b, bolsillo, monto) {
-    const delBolsillo = Math.min(Math.max(0, b[bolsillo]), monto);
-    b[bolsillo] -= delBolsillo;
-    let resto = monto - delBolsillo;
-    const deLibre = bolsillo === 'libre' ? 0 : Math.min(Math.max(0, b.libre), resto);
-    b.libre -= deLibre;
-    resto -= deLibre;
-    return { deLibre, falta: resto };
+    const usados = {};
+    let resto = monto;
+    [bolsillo].concat(this.ORDEN_SACAR.filter((x) => x !== bolsillo)).forEach((id) => {
+      const sale = Math.min(Math.max(0, b[id]), resto);
+      if (sale > 0) { b[id] -= sale; usados[id] = sale; resto -= sale; }
+    });
+    if (usados.metas) this.bajarMetas(usados.metas);
+    return { usados, falta: resto };
+  },
+
+  // Si se usó dinero del bolsillo Metas, lo ahorrado en cada meta baja en proporción
+  bajarMetas(monto) {
+    const metas = this.todos('metas');
+    const total = metas.reduce((a, m) => a + m.ahorrado, 0);
+    if (!total) return;
+    Orbita.datos.guardar('c:metas', metas.map((m) => Object.assign({}, m, { ahorrado: Math.max(0, m.ahorrado - (monto * m.ahorrado) / total) })));
   },
 
   avisarFalta(r, bolsillo) {
     if (!Orbita.app || !Orbita.app.avisar) return;
-    const nombre = (this.BOLSILLOS.find((x) => x.id === bolsillo) || {}).nombre || '';
-    if (r.falta > 0) Orbita.app.avisar(`No tenías apartado para esto: te faltaron ${this.dinero(r.falta)}`);
-    else if (r.deLibre > 0) Orbita.app.avisar(`${nombre} no alcanzaba: salieron ${this.dinero(r.deLibre)} de Libre`);
+    const otros = Object.keys(r.usados).filter((id) => id !== bolsillo);
+    const nombre = (id) => (this.BOLSILLOS.find((x) => x.id === id) || {}).nombre || id;
+    let texto = '';
+    if (otros.length) texto = 'Salió de ' + Object.entries(r.usados).map(([id, m]) => `${nombre(id)} ${this.dinero(m)}`).join(', ').replace(/, ([^,]*)$/, ' y $1') + '.';
+    if (r.falta > 0) texto += ` Gastaste ${this.dinero(r.falta)} más de lo que tenías anotado.`;
+    if (texto) Orbita.app.avisar(texto.trim());
   },
 
   // Arregla bolsillos que quedaron en negativo (versión anterior): los cubre con Libre
