@@ -535,3 +535,15 @@ div.fin-cuenta { cursor: default; }
 .fin-idea > span { flex: 1; }
 .fin-idea .boton { flex: none; min-height: 36px; }
 .apartar__monto { font-size: 1.5rem; min-width: 150px; text-align: center; }
+
+/* ---------- Cada deuda con su botón Pagué ---------- */
+.fin-deuda { display: flex; align-items: center; gap: 10px; }
+.fin-deuda__info { flex: 1; min-width: 0; }
+.fin-deuda__pague { flex: none; min-height: 36px; padding: 0 14px; color: var(--acento); white-space: nowrap; }
+.fin-deuda__pague.boton--principal { color: var(--sobre-acento, #fff); }
+.fin-lista .fin-deuda__pague {
+  width: auto; flex: none; padding: 0 14px; min-height: 36px; border-radius: 999px;
+  border: 1.5px solid var(--acento); background: transparent; color: var(--acento); font-weight: 800; justify-content: center;
+}
+.fin-lista .fin-deuda__pague.boton--principal { background: var(--acento); color: var(--sobre-acento, #fff); }
+.fin-lista .fin-deuda__info { flex: 1; width: auto; min-width: 0; }

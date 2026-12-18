@@ -48,7 +48,6 @@ Orbita.secciones = Orbita.secciones || {};
     if (!d.lista.length) {
       return { color: 'normal', etiqueta: 'Pagos y deudas', vacio: { texto: 'Anota lo que pagas y lo que debes.', boton: 'Pago', hacer: 'nuevo:pago' } };
     }
-    const primero = d.lista[0];
     return {
       color: d.faltaUrgente > 0 ? 'suave' : 'normal',
       etiqueta: 'Pagos y deudas',
@@ -56,7 +55,7 @@ Orbita.secciones = Orbita.secciones || {};
       valorCorto: A.dineroCorto(d.total),
       sub: `Apartado ${A.dineroCorto(d.apartado)} · falta ${A.dineroCorto(d.falta)}`,
       lista: d.lista.map((p) => [esc(p.nombre) + ' · ' + A.cuando(p.fecha), p.falta ? 'falta ' + A.dineroCorto(p.falta) : '✓']),
-      acciones: [{ texto: 'Pagué ' + esc(primero.nombre), hacer: 'pagado:' + primero.id }, { texto: '+ Pago', hacer: 'nuevo:pago' }],
+      acciones: [{ texto: '+ Deuda', hacer: 'nuevo:pago' }],
       grafica: {
         serie: d.lista.map((p) => p.monto),
         avance: d.total ? d.apartado / d.total : 1,
@@ -421,7 +420,7 @@ Orbita.secciones = Orbita.secciones || {};
     if (!d.lista.length) {
       return `<section class="fin-tarjeta">
         <div class="fin-tarjeta__cabeza"><span class="etiqueta">Pagos y deudas</span>
-          <button class="boton boton--pastilla" type="button" data-nuevo-pago>+ Agregar</button></div>
+          <button class="boton boton--pastilla" type="button" data-nuevo-pago>+ Agregar deuda</button></div>
         <p class="nota" style="margin: 0">No debes nada. Anota tus pagos y deudas, aunque sean para dentro de meses.</p>
       </section>`;
     }
@@ -432,7 +431,7 @@ Orbita.secciones = Orbita.secciones || {};
         : '<p class="fin-aviso fin-aviso--bien">✓ Todo está cubierto.</p>';
     return `<section class="fin-tarjeta">
       <div class="fin-tarjeta__cabeza"><span class="etiqueta">Pagos y deudas</span>
-        <button class="boton boton--pastilla" type="button" data-nuevo-pago>+ Agregar</button></div>
+        <button class="boton boton--pastilla" type="button" data-nuevo-pago>+ Agregar deuda</button></div>
       <div class="fin-cifras">
         <div><span>Debes</span><strong>${A.dinero(d.total)}</strong></div>
         <div><span>Apartado</span><strong>${A.dinero(d.apartado)}</strong></div>
@@ -442,13 +441,14 @@ Orbita.secciones = Orbita.secciones || {};
       ${aviso}
       ${sugerenciaHtml()}
       <ul class="fin-lista">
-        ${d.lista.slice(0, 4).map((p) => `<li><button type="button" data-editar-pago="${p.id}">
-          <span class="fin-chip ${p.tipo === 'deuda' ? 'fin-chip--deuda' : ''}">${p.tipo === 'deuda' ? 'Deuda' : 'Pago'}</span>
-          <span class="fin-lista__nombre">${esc(p.nombre)}<small>${p.dias < 0 ? 'Vencido' : A.cuando(p.fecha)} · ${A.fechaCorta(p.fecha)}</small></span>
-          <strong>${A.dinero(p.monto)}<small>${p.falta ? 'falta ' + A.dineroCorto(p.falta) : '✓ cubierto'}</small></strong>
-        </button></li>`).join('')}
+        ${d.lista.map((p) => `<li class="fin-deuda">
+          <button type="button" class="fin-deuda__info" data-editar-pago="${p.id}" aria-label="Editar ${esc(p.nombre)}">
+            <span class="fin-lista__nombre">${esc(p.nombre)}<small>${p.dias < 0 ? 'Vencida' : A.cuando(p.fecha)} · ${A.fechaCorta(p.fecha)}${p.mensual ? ' · cada mes' : ''}</small></span>
+            <strong>${A.dinero(p.monto)}<small>${p.falta ? 'falta ' + A.dineroCorto(p.falta) : '✓ apartado'}</small></strong>
+          </button>
+          <button type="button" class="boton boton--pastilla fin-deuda__pague" data-pague="${p.id}" aria-label="Marcar ${esc(p.nombre)} como pagada">Pagué</button>
+        </li>`).join('')}
       </ul>
-      ${d.lista.length > 4 ? `<p class="nota" style="margin: 0">y ${d.lista.length - 4} más</p>` : ''}
     </section>`;
   }
 
@@ -517,6 +517,18 @@ Orbita.secciones = Orbita.secciones || {};
       conectarArriba();
     }));
     zona.querySelectorAll('[data-apartar]').forEach((b) => b.addEventListener('click', ofrecerApartar));
+    // Pagué: hay que tocar dos veces para que no se marque sin querer
+    zona.querySelectorAll('[data-pague]').forEach((b) => b.addEventListener('click', () => {
+      if (!b.dataset.seguro) {
+        b.dataset.seguro = '1';
+        b.textContent = '¿Seguro?';
+        b.classList.add('boton--principal');
+        return;
+      }
+      const deuda = A.todos('pagos').find((x) => x.id === b.dataset.pague);
+      A.marcarPagado(b.dataset.pague);
+      Orbita.app.avisar(`${deuda.nombre}: pagado ✓${deuda.mensual ? ' Pasó al otro mes.' : ''}`);
+    }));
     zona.querySelectorAll('[data-nuevo-pago]').forEach((b) => b.addEventListener('click', () => Orbita.formularios.abrir('pago')));
     zona.querySelectorAll('[data-editar-pago]').forEach((b) => b.addEventListener('click', () => {
       Orbita.formularios.abrir('pago', null, A.todos('pagos').find((p) => p.id === b.dataset.editarPago));

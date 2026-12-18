@@ -24,10 +24,9 @@ Orbita.formularios = {
       ]
     },
     pago: {
-      titulo: 'Nuevo pago o deuda', coleccion: 'pagos', icono: '⏰',
+      titulo: 'Nueva deuda', coleccion: 'pagos', icono: '⏰',
       campos: [
-        { id: 'tipo', texto: '¿Qué es?', tipo: 'elegir', opciones: [['pago', 'Pago'], ['deuda', 'Deuda']] },
-        { id: 'nombre', texto: '¿Qué tienes que pagar?', tipo: 'texto', obligatorio: true, ejemplo: 'Plan celular, préstamo a Juan…' },
+        { id: 'nombre', texto: '¿Qué debes o tienes que pagar?', tipo: 'texto', obligatorio: true, ejemplo: 'Préstamo a Juan, plan celular…' },
         { id: 'monto', texto: '¿Cuánto?', tipo: 'dinero', obligatorio: true },
         { id: 'fecha', texto: '¿Cuándo vence? (puede ser en meses)', tipo: 'fecha', obligatorio: true },
         { id: 'mensual', texto: 'Se repite cada mes', tipo: 'si-no' }
