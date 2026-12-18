@@ -1,5 +1,6 @@
 /* Órbita · almacen.js
-   Un solo lugar para tus datos: clases, eventos, tareas, cuentas, pagos, gastos y cronómetro.
+   Un solo lugar para tus datos: clases, eventos, tareas, pagos, gastos, bolsillos y cronómetro.
+   Ya no hay cuentas de banco: tu dinero es la suma de tus bolsillos y los movimientos los haces tú en tu banco.
    Mi día, Agenda y Finanzas leen y escriben aquí. Todo se guarda en el celular. */
 
 window.Orbita = window.Orbita || {};
@@ -9,9 +10,9 @@ Orbita.esc = (texto) => String(texto == null ? '' : texto)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 Orbita.almacen = {
-  COLECCIONES: ['clases', 'eventos', 'tareas', 'cuentas', 'pagos', 'gastos', 'ingresos', 'metas', 'sesiones', 'planes'],
+  COLECCIONES: ['clases', 'eventos', 'tareas', 'pagos', 'gastos', 'ingresos', 'metas', 'sesiones', 'planes'],
 
-  // Bolsillos: partes de tu dinero con un uso (el dinero sigue en tus cuentas)
+  // Bolsillos: partes de tu dinero con un uso (el dinero real está en tu banco; tú lo mueves)
   BOLSILLOS: [
     { id: 'ahorro', nombre: 'Ahorro' },
     { id: 'pagos', nombre: 'Pagos y deudas' },
@@ -40,7 +41,6 @@ Orbita.almacen = {
 
   guardarTodos(coleccion, lista) {
     Orbita.datos.guardar('c:' + coleccion, lista);
-    if (coleccion === 'cuentas') this.anotarTotal();
     // Avisa a la pantalla para que se vuelva a dibujar
     window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion } }));
   },
@@ -226,8 +226,20 @@ Orbita.almacen = {
 
   /* ---------- Finanzas ---------- */
 
+  // Todo tu dinero = la suma de tus bolsillos
   totalCuentas() {
-    return this.todos('cuentas').reduce((a, c) => a + (Number(c.saldo) || 0), 0);
+    return Object.values(this.bolsillos()).reduce((a, n) => a + n, 0);
+  },
+
+  // Antes había cuentas de banco: su dinero pasa al bolsillo Libre (una sola vez)
+  migrarCuentas() {
+    const cuentas = Orbita.datos.leer('c:cuentas', null);
+    if (!cuentas) return;
+    const b = this.bolsillos();
+    const antes = cuentas.reduce((a, c) => a + (Number(c.saldo) || 0), 0);
+    const repartido = Object.values(b).reduce((a, n) => a + n, 0);
+    if (antes > repartido) { b.libre += antes - repartido; this.guardarBolsillos(b); }
+    Orbita.datos.borrar('c:cuentas');
   },
 
   // Guarda el total de cada día para la gráfica de "Dinero total"
@@ -275,25 +287,16 @@ Orbita.almacen = {
 
   guardarBolsillos(b) {
     Orbita.datos.guardar('bolsillos', b);
+    this.anotarTotal();
   },
 
-  // Plata en tus cuentas que todavía no está en ningún bolsillo (la que tenías antes)
-  sinRepartir() {
-    const b = this.bolsillos();
-    return this.totalCuentas() - Object.values(b).reduce((a, n) => a + n, 0);
-  },
-
-  // Un gasto: le resta a su cuenta (si elegiste una) y a su bolsillo
+  // Un gasto: le resta a su bolsillo
   registrarGasto(datos) {
     const categoria = this.CATEGORIAS.find((c) => c.id === datos.categoria) || this.CATEGORIAS[5];
     const bolsillo = datos.bolsillo || categoria.bolsillo;
     const b = this.bolsillos();
     b[bolsillo] -= datos.monto;
     this.guardarBolsillos(b);
-    if (datos.cuentaId) {
-      const cuenta = this.todos('cuentas').find((x) => x.id === datos.cuentaId);
-      if (cuenta) this.actualizar('cuentas', cuenta.id, { saldo: cuenta.saldo - datos.monto });
-    }
     return this.agregar('gastos', Object.assign({ fecha: this.fecha() }, datos, { categoria: categoria.id, bolsillo }));
   },
 
@@ -443,7 +446,7 @@ Orbita.almacen = {
     };
   },
 
-  // Guarda lo que llegó: suma a la cuenta, llena los bolsillos y reparte lo de metas
+  // Guarda lo que llegó: llena los bolsillos, reparte lo de metas y arma la lista para tu banco
   registrarIngreso(datos, partes) {
     const b = this.bolsillos();
     const reparto = {};
@@ -458,9 +461,38 @@ Orbita.almacen = {
       const cada = reparto.metas / lista.length;
       this.guardarTodos('metas', this.todos('metas').map((m) => (lista.some((x) => x.id === m.id) ? Object.assign({}, m, { ahorrado: m.ahorrado + cada }) : m)));
     }
-    const cuenta = this.todos('cuentas').find((x) => x.id === datos.cuentaId);
-    if (cuenta) this.actualizar('cuentas', cuenta.id, { saldo: cuenta.saldo + datos.monto });
-    return this.agregar('ingresos', Object.assign({ fecha: this.fecha() }, datos, { reparto, desdeAhorro }));
+    return this.agregar('ingresos', Object.assign({ fecha: this.fecha() }, datos, { reparto, desdeAhorro, banco: this.tareasBanco(partes) }));
+  },
+
+  // Lo que tienes que hacer tú en tu banco después de repartir: [{ texto, hecho }]
+  tareasBanco(partes) {
+    const textos = {
+      ahorro: (m) => `Pasa ${m} a tu ahorro`,
+      pagos: (m) => `Aparta ${m} para pagos y deudas`,
+      transporte: (m) => `Deja ${m} para transporte`,
+      salidas: (m) => `Deja ${m} para salidas`,
+      metas: (m) => `Guarda ${m} para tus metas`
+    };
+    const lista = partes.filter((p) => textos[p.id] && p.monto > 0).map((p) => ({ texto: textos[p.id](this.dinero(p.monto)), hecho: false }));
+    const desdeAhorro = (partes.find((p) => p.id === 'pagos') || {}).desdeAhorro || 0;
+    if (desdeAhorro) lista.push({ texto: `Saca ${this.dinero(desdeAhorro)} de tu ahorro para pagos`, hecho: false });
+    return lista;
+  },
+
+  // Todo lo que falta por hacer en el banco: [{ ingresoId, i, texto, de, fecha }]
+  pendientesBanco() {
+    const lista = [];
+    this.todos('ingresos').forEach((ing) => (ing.banco || []).forEach((t, i) => {
+      if (!t.hecho) lista.push({ ingresoId: ing.id, i, texto: t.texto, de: ing.de, fecha: ing.fecha });
+    }));
+    return lista;
+  },
+
+  marcarBanco(ingresoId, i, hecho = true) {
+    const ing = this.todos('ingresos').find((x) => x.id === ingresoId);
+    if (!ing || !ing.banco || !ing.banco[i]) return;
+    const banco = ing.banco.map((t, j) => (j === i ? Object.assign({}, t, { hecho }) : t));
+    this.actualizar('ingresos', ingresoId, { banco });
   },
 
   // Meta comprada: se anota el gasto, sale del bolsillo Metas y la meta se quita
@@ -561,3 +593,5 @@ Orbita.almacen = {
     return `${h}:${String(m).padStart(2, '0')}:${String(seg).padStart(2, '0')}`;
   }
 };
+
+Orbita.almacen.migrarCuentas();

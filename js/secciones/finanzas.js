@@ -1,5 +1,5 @@
 /* Órbita · secciones/finanzas.js
-   Arriba, fijo: Lo que tengo, Llegó dinero y Gasté.
+   Arriba, fijo: Lo que tengo (suma de bolsillos), Llegó dinero, Gasté, lo pendiente en tu banco, gastos y deudas.
    Abajo: bloques que acomodas (bolsillos, pagos, gastos del mes, ahorro, movimientos y metas). */
 
 window.Orbita = window.Orbita || {};
@@ -25,13 +25,12 @@ Orbita.secciones = Orbita.secciones || {};
       return { color: 'finanzas', etiqueta: 'Bolsillos', vacio: { texto: 'Cuando llegue dinero, aquí ves cómo se repartió.', boton: 'Llegó dinero', hacer: 'llego' } };
     }
     const lista = A.BOLSILLOS.map((x) => [x.nombre, (b[x.id] < 0 ? '− ' : '') + A.dinero(Math.abs(b[x.id]))]);
-    const sin = A.sinRepartir();
     return {
       color: 'finanzas',
       etiqueta: 'Bolsillos',
       valor: A.dinero(total),
       valorCorto: A.dineroCorto(total),
-      sub: sin > 0 ? `Sin repartir: ${A.dinero(sin)}` : 'Todo repartido',
+      sub: 'Cómo está repartido tu dinero',
       lista,
       grafica: {
         serie: A.BOLSILLOS.map((x) => Math.max(0, b[x.id])),
@@ -178,18 +177,12 @@ Orbita.secciones = Orbita.secciones || {};
   /* ---------- Llegó dinero ---------- */
 
   function llegoDinero() {
-    const cuentas = A.todos('cuentas');
     Orbita.app.abrirHoja('Llegó dinero', () => `
       <form class="formulario" novalidate>
         <label class="campo"><span class="campo__texto">¿Cuánto llegó?</span>
           <input class="entrada entrada--grande" name="monto" inputmode="numeric" autocomplete="off" placeholder="$ 0"></label>
         <label class="campo"><span class="campo__texto">¿De quién o de dónde?</span>
           <input class="entrada" name="de" autocomplete="off" placeholder="Mis papás, trabajo, beca…"></label>
-        ${cuentas.length
-          ? `<label class="campo"><span class="campo__texto">¿A qué cuenta?</span>
-              <select class="entrada" name="cuentaId">${cuentas.map((c) => `<option value="${c.id}">${esc(c.nombre)}</option>`).join('')}</select></label>`
-          : `<label class="campo"><span class="campo__texto">¿Dónde lo guardas?</span>
-              <input class="entrada" name="nuevaCuenta" autocomplete="off" value="Efectivo"></label>`}
         <p class="formulario__error" role="alert" hidden></p>
         <button class="boton boton--principal" type="submit">Ver cómo repartirlo</button>
       </form>`,
@@ -210,8 +203,6 @@ Orbita.secciones = Orbita.secciones || {};
           return;
         }
         const datos = { monto, de: form.elements.de.value.trim() };
-        if (form.elements.cuentaId) datos.cuentaId = form.elements.cuentaId.value;
-        else datos.nuevaCuenta = form.elements.nuevaCuenta.value.trim() || 'Efectivo';
         mostrarReparto(hoja, datos, A.analizar(monto));
       });
     });
@@ -253,17 +244,58 @@ Orbita.secciones = Orbita.secciones || {};
         dibujar(`[data-mas="${b.dataset.mas}"]`);
       }));
       hoja.querySelector('[data-guardar]').addEventListener('click', () => {
-        if (datos.nuevaCuenta) {
-          datos.cuentaId = A.agregar('cuentas', { nombre: datos.nuevaCuenta, saldo: 0 }).id;
-          delete datos.nuevaCuenta;
-        }
-        Orbita.app.cerrarHoja();
-        A.registrarIngreso(datos, partes);
+        const ingreso = A.registrarIngreso(datos, partes);
+        hazloEnTuBanco(ingreso.id);
       });
       const f = foco && hoja.querySelector(foco);
       if (f && !f.disabled) f.focus();
     };
     dibujar();
+  }
+
+  /* ---------- Ahora hazlo en tu banco ---------- */
+
+  // Lista para marcar lo que ya hiciste en tu banco. Sin ingresoId: todo lo pendiente.
+  function hazloEnTuBanco(ingresoId) {
+    const ing = ingresoId && A.todos('ingresos').find((x) => x.id === ingresoId);
+    const libre = ing && ing.reparto.libre;
+    Orbita.app.abrirHoja('Ahora hazlo en tu banco', () => `
+      <p class="nota" style="margin: 0">La app no mueve tu dinero: hazlo tú en tu banco o app (Nequi, Nu…) y ve marcando.</p>
+      <ul class="banco" id="lista-banco"></ul>
+      ${libre ? `<p class="banco__libre">Te quedan <strong>${A.dinero(libre)}</strong> libres para lo que quieras.</p>` : ''}
+      <button class="boton boton--principal" type="button" data-listo>Listo</button>
+      <p class="nota" style="margin: 0; text-align: center">Lo que no marques queda pendiente arriba en Finanzas.</p>`,
+    (hoja) => {
+      // Las tareas se toman al abrir; marcar no las quita de la lista hasta cerrar
+      const tareas = ingresoId
+        ? (ing.banco || []).map((t, i) => ({ ingresoId, i, texto: t.texto }))
+        : A.pendientesBanco();
+      const pintar = () => {
+        const ul = hoja.querySelector('#lista-banco');
+        const estado = (t) => Boolean(((A.todos('ingresos').find((x) => x.id === t.ingresoId) || {}).banco || [])[t.i]?.hecho);
+        ul.innerHTML = tareas.length ? tareas.map((t) => `<li><button type="button" class="banco__item" data-ing="${t.ingresoId}" data-i="${t.i}" aria-pressed="${estado(t)}">
+          <span class="banco__check" aria-hidden="true">${estado(t) ? '✓' : ''}</span>
+          <span>${esc(t.texto)}${!ingresoId && t.de ? `<small>De ${esc(t.de)} · ${A.fechaCorta(t.fecha)}</small>` : ''}</span>
+        </button></li>`).join('') : '<li class="nota">No hay nada pendiente. ✓</li>';
+        ul.querySelectorAll('[data-ing]').forEach((b) => b.addEventListener('click', () => {
+          A.marcarBanco(b.dataset.ing, Number(b.dataset.i), b.getAttribute('aria-pressed') !== 'true');
+          pintar();
+        }));
+      };
+      pintar();
+      hoja.querySelector('[data-listo]').addEventListener('click', () => Orbita.app.cerrarHoja());
+    });
+  }
+
+  // Aviso arriba mientras quede algo sin hacer en el banco
+  function avisoBanco() {
+    const pend = A.pendientesBanco();
+    if (!pend.length) return '';
+    return `<button class="fin-banco" type="button" id="ver-banco">
+      <span class="fin-banco__icono" aria-hidden="true">🏦</span>
+      <span><strong>Pendiente en tu banco: ${pend.length} ${pend.length === 1 ? 'cosa' : 'cosas'}</strong><small>${esc(pend[0].texto)}${pend.length > 1 ? '…' : ''}</small></span>
+      <span aria-hidden="true">›</span>
+    </button>`;
   }
 
   /* ---------- Acciones ---------- */
@@ -359,22 +391,21 @@ Orbita.secciones = Orbita.secciones || {};
   }
 
   function arriba() {
-    const cuentas = A.todos('cuentas');
+    const b = A.bolsillos();
     const total = A.totalCuentas();
     return `
       <section class="fin-tengo">
         <span class="etiqueta">Lo que tengo</span>
         <span class="fin-tengo__total">${A.dinero(total)}</span>
         <div class="fin-cuentas">
-          ${cuentas.map((c) => `<button class="fin-cuenta" type="button" data-cuenta="${c.id}" aria-label="Editar ${esc(c.nombre)}">
-            <span>${esc(c.nombre)}</span><strong>${A.dineroCorto(c.saldo)}</strong></button>`).join('')}
-          <button class="fin-cuenta fin-cuenta--nueva" type="button" data-nueva-cuenta>+ Cuenta</button>
+          ${A.BOLSILLOS.map((x) => `<div class="fin-cuenta"><span>${x.nombre}</span><strong>${b[x.id] < 0 ? '− ' : ''}${A.dineroCorto(Math.abs(b[x.id]))}</strong></div>`).join('')}
         </div>
       </section>
       <div class="fin-botones">
         <button class="boton boton--principal fin-boton" type="button" id="llego">↓ Llegó dinero</button>
         <button class="boton fin-boton" type="button" id="gaste">↑ Gasté</button>
       </div>
+      ${avisoBanco()}
       ${tarjetaGastos()}
       ${tarjetaDeudas()}
       ${A.todos('metas').length ? '' : '<button class="boton boton--pastilla anotar" type="button" id="nueva-meta">+ Meta de compra</button>'}`;
@@ -382,10 +413,8 @@ Orbita.secciones = Orbita.secciones || {};
 
   function conectarArriba() {
     const zona = document.getElementById('fin-arriba');
-    zona.querySelectorAll('[data-cuenta]').forEach((b) => b.addEventListener('click', () => {
-      Orbita.formularios.abrir('cuenta', null, A.todos('cuentas').find((c) => c.id === b.dataset.cuenta));
-    }));
-    zona.querySelector('[data-nueva-cuenta]').addEventListener('click', () => Orbita.formularios.abrir('cuenta'));
+    const banco = document.getElementById('ver-banco');
+    if (banco) banco.addEventListener('click', () => hazloEnTuBanco());
     document.getElementById('llego').addEventListener('click', llegoDinero);
     document.getElementById('gaste').addEventListener('click', () => Orbita.formularios.abrir('gasto'));
     zona.querySelectorAll('[data-periodo]').forEach((b) => b.addEventListener('click', () => {
@@ -409,6 +438,9 @@ Orbita.secciones = Orbita.secciones || {};
     conectarArriba();
     if (Orbita.bloques.editando !== 'finanzas') Orbita.bloques.dibujar();
   });
+
+  // Para abrir "Llegó dinero" desde otras secciones (ej. Mi día)
+  Orbita.finanzas = { llegoDinero };
 
   Orbita.secciones.finanzas = {
     nombre: 'Finanzas',

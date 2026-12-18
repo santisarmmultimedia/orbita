@@ -1,5 +1,5 @@
 /* Órbita · formularios.js
-   Ventanas para agregar: tarea, gasto, pago, evento, clase y cuenta.
+   Ventanas para agregar: tarea, gasto, pago o deuda, evento, clase y meta.
    Se usan desde Mi día (botón Anotar y bloques vacíos) y luego desde Agenda y Finanzas. */
 
 window.Orbita = window.Orbita || {};
@@ -20,7 +20,6 @@ Orbita.formularios = {
         { id: 'descripcion', texto: '¿En qué?', tipo: 'texto', obligatorio: true, ejemplo: 'Almuerzo' },
         { id: 'monto', texto: '¿Cuánto?', tipo: 'dinero', obligatorio: true },
         { id: 'categoria', texto: 'Categoría', tipo: 'elegir', opciones: Orbita.almacen.CATEGORIAS.map((c) => [c.id, c.nombre]) },
-        { id: 'cuentaId', texto: '¿De qué cuenta salió? (opcional)', tipo: 'cuenta' },
         { id: 'fecha', texto: 'Fecha', tipo: 'fecha', hoy: true }
       ]
     },
@@ -59,19 +58,12 @@ Orbita.formularios = {
         { id: 'nombre', texto: '¿Qué quieres comprar?', tipo: 'texto', obligatorio: true, ejemplo: 'Audífonos' },
         { id: 'precio', texto: '¿Cuánto cuesta?', tipo: 'dinero', obligatorio: true }
       ]
-    },
-    cuenta: {
-      titulo: 'Nueva cuenta', coleccion: 'cuentas', icono: '▣',
-      campos: [
-        { id: 'nombre', texto: 'Banco o lugar', tipo: 'texto', obligatorio: true, ejemplo: 'Nequi, Bancolombia, Efectivo…' },
-        { id: 'saldo', texto: '¿Cuánto tienes ahí?', tipo: 'dinero', obligatorio: true }
-      ]
     }
   },
 
   // Ventana para elegir qué anotar
   abrirMenu() {
-    const orden = ['tarea', 'gasto', 'pago', 'evento', 'clase', 'cuenta'];
+    const orden = ['tarea', 'gasto', 'pago', 'evento', 'clase', 'meta'];
     Orbita.app.abrirHoja('Anotar', () => `
       <div class="opciones" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
         ${orden.map((t) => `<button class="opcion" type="button" data-tipo="${t}" style="min-height: 84px">
@@ -94,14 +86,6 @@ Orbita.formularios = {
         return `<label class="campo">${etiqueta}<input class="entrada" id="${id}" name="${c.id}" type="time"></label>`;
       case 'si-no':
         return `<label class="campo campo--fila"><input type="checkbox" name="${c.id}" class="casilla">${etiqueta}</label>`;
-      case 'cuenta': {
-        const cuentas = Orbita.almacen.todos('cuentas');
-        if (!cuentas.length) return '';
-        return `<label class="campo">${etiqueta}<select class="entrada" name="${c.id}">
-          <option value="">Ninguna</option>
-          ${cuentas.map((x) => `<option value="${x.id}">${Orbita.esc(x.nombre)}</option>`).join('')}
-        </select></label>`;
-      }
       case 'elegir':
         return `<fieldset class="campo"><legend class="campo__texto">${c.texto}</legend>
           <div class="opciones" style="grid-template-columns: repeat(${c.opciones.length > 4 ? 3 : c.opciones.length}, minmax(0, 1fr))">
@@ -193,7 +177,7 @@ Orbita.formularios = {
         Orbita.app.cerrarHoja();
         let nuevo;
         if (existente) Orbita.almacen.actualizar(def.coleccion, existente.id, datos);
-        else if (tipo === 'gasto') nuevo = Orbita.almacen.registrarGasto(datos); // le resta a su cuenta y a su bolsillo
+        else if (tipo === 'gasto') nuevo = Orbita.almacen.registrarGasto(datos); // le resta a su bolsillo
         else if (tipo === 'meta') nuevo = Orbita.almacen.agregar('metas', Object.assign(datos, { ahorrado: 0 }));
         else nuevo = Orbita.almacen.agregar(def.coleccion, datos);
         if (alGuardar) alGuardar(nuevo);

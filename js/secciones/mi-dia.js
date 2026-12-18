@@ -50,23 +50,24 @@ Orbita.secciones = Orbita.secciones || {};
   }
 
   function dinero() {
-    const cuentas = A.todos('cuentas');
-    if (!cuentas.length) {
-      return { color: 'finanzas', etiqueta: 'Tienes en total', vacio: { texto: 'Anota tus cuentas: banco, Nequi, efectivo…', boton: 'Cuenta', hacer: 'nuevo:cuenta' } };
-    }
+    const b = A.bolsillos();
     const total = A.totalCuentas();
+    if (!total && !A.todos('ingresos').length) {
+      return { color: 'finanzas', etiqueta: 'Tienes en total', vacio: { texto: 'Cuando te llegue dinero, anótalo y lo repartimos.', boton: 'Llegó dinero', hacer: 'llego' } };
+    }
     const serie = A.totalesSemana();
+    const pendientes = A.pendientesBanco().length;
     return {
       color: 'finanzas',
       etiqueta: 'Tienes en total',
       valor: A.dinero(total),
       valorCorto: A.dineroCorto(total),
-      sub: cuentas.length === 1 ? 'En 1 cuenta' : `En ${cuentas.length} cuentas`,
-      lista: cuentas.map((c) => [esc(c.nombre), A.dinero(c.saldo)]),
+      sub: pendientes ? `🏦 ${pendientes} pendiente${pendientes > 1 ? 's' : ''} en tu banco` : `Ahorro: ${A.dineroCorto(b.ahorro)}`,
+      lista: A.BOLSILLOS.filter((x) => b[x.id]).map((x) => [x.nombre, A.dinero(b[x.id])]),
       grafica: {
         serie, etiquetas: letras(),
         avance: total / Math.max(...serie, total, 1),
-        partes: cuentas.map((c) => [esc(c.nombre), Math.max(0, c.saldo)]),
+        partes: A.BOLSILLOS.filter((x) => b[x.id] > 0).map((x) => [x.nombre, b[x.id]]),
         resumen: `${A.dinero(total)} en total`
       }
     };
@@ -225,7 +226,7 @@ Orbita.secciones = Orbita.secciones || {};
   Orbita.bloques.registrar('miDia', {
     clase:       { nombre: 'Lo que sigue', descripcion: 'Tu próxima clase o evento', inicial: true, tamano: 'm', dibujar: B(clase) },
     cronometro:  { nombre: 'Cronómetro', descripcion: 'Mide cuánto le dedicas a algo', inicial: true, tamano: 'm', dibujar: B(cronometro, true) },
-    dinero:      { nombre: 'Dinero total', descripcion: 'Suma de tus cuentas', inicial: true, tamano: 's', dibujar: B(dinero, true) },
+    dinero:      { nombre: 'Dinero total', descripcion: 'Suma de tus bolsillos', inicial: true, tamano: 's', dibujar: B(dinero, true) },
     pago:        { nombre: 'Próximo pago', descripcion: 'Lo que vence pronto', inicial: true, tamano: 's', dibujar: B(pago, true) },
     tareas:      { nombre: 'Tareas pendientes', descripcion: 'Márcalas como hechas', inicial: true, tamano: 'm', dibujar: B(tareas, true) },
     sugerencias: { nombre: 'Sugerencias', descripcion: 'Ideas para tu día', inicial: true, tamano: 'm', dibujar: B(sugerencias) },
@@ -249,6 +250,7 @@ Orbita.secciones = Orbita.secciones || {};
     const [que, dato] = accion.split(':');
     if (que === 'nuevo') Orbita.formularios.abrir(dato);
     else if (que === 'fotos') Orbita.recuerdos.agregarFotos();
+    else if (que === 'llego') Orbita.finanzas.llegoDinero();
     else if (que === 'pagado') A.marcarPagado(dato);
     else if (que === 'hecha') A.marcarHecha(dato);
     else if (que === 'crono') {
