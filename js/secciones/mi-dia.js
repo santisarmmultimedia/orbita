@@ -258,7 +258,7 @@ Orbita.secciones = Orbita.secciones || {};
     else if (que === 'llego') Orbita.finanzas.llegoDinero();
     else if (que === 'apartar') Orbita.finanzas.ofrecerApartar();
     else if (que === 'apartarMeta') Orbita.finanzas.ofrecerMeta(dato);
-    else if (que === 'pagado') A.marcarPagado(dato);
+    else if (que === 'pagado') Orbita.finanzas.pagar(dato);
     else if (que === 'hecha') A.marcarHecha(dato);
     else if (que === 'crono') {
       if (dato === 'parar') A.parar();

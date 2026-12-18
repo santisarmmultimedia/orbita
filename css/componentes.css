@@ -547,3 +547,34 @@ div.fin-cuenta { cursor: default; }
 }
 .fin-lista .fin-deuda__pague.boton--principal { background: var(--acento); color: var(--sobre-acento, #fff); }
 .fin-lista .fin-deuda__info { flex: 1; width: auto; min-width: 0; }
+
+/* ---------- Tu dinero: historial, bolsillos y deudas ---------- */
+.fin-tengo { cursor: pointer; }
+.fin-tengo:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+.fin-tengo__fila { display: flex; justify-content: space-between; align-items: center; }
+.fin-tengo__ver { font-size: 0.8125rem; font-weight: 800; opacity: 0.85; }
+.pestanas--3 { grid-template-columns: repeat(3, 1fr); }
+.pestanas--3 button[aria-selected="true"] { background: var(--finanzas-relleno); }
+#tu-dinero, .tu-dinero__vista { display: flex; flex-direction: column; gap: 12px; }
+.mov__dia { margin: 6px 0 0; font-size: 0.75rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--texto-suave); }
+.movs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.mov { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--borde); }
+.mov__icono { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: color-mix(in srgb, var(--texto) 8%, transparent); }
+.mov--entro .mov__icono { background: color-mix(in srgb, var(--finanzas) 22%, transparent); color: var(--finanzas); }
+.mov--salio .mov__icono { background: color-mix(in srgb, var(--peligro, #ff6b6b) 18%, transparent); color: var(--peligro, #ff6b6b); }
+.mov--pago .mov__icono { background: color-mix(in srgb, var(--acento) 20%, transparent); color: var(--acento); }
+.mov__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mov__texto small { color: var(--texto-suave); font-size: 0.75rem; }
+.mov__monto { white-space: nowrap; }
+.mov--entro .mov__monto { color: var(--finanzas); }
+.bolsillos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.bolsillos button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--borde); background: var(--superficie); color: var(--texto); font: inherit; cursor: pointer; }
+.bolsillos button span:first-child { flex: 1; text-align: left; font-weight: 700; }
+.bolsillo__cabeza { display: flex; flex-direction: column; }
+.bolsillo__cabeza strong { font-size: 1.75rem; }
+.fin-confirmar { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 0.8125rem; font-weight: 800; }
+.fin-confirmar button { min-height: 36px; padding: 0 12px; border-radius: 999px; font: inherit; font-weight: 800; cursor: pointer; }
+.fin-confirmar__si { border: none; background: var(--acento); color: var(--sobre-acento, #fff); }
+.fin-confirmar__no { border: 1px solid var(--borde); background: transparent; color: var(--texto); }
+.aviso--accion { display: flex; align-items: center; gap: 12px; text-align: left; }
+.aviso--accion button { flex: none; border: none; background: transparent; color: var(--acento); font: inherit; font-weight: 800; cursor: pointer; padding: 6px 4px; }

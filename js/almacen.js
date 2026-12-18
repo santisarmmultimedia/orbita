@@ -10,7 +10,7 @@ Orbita.esc = (texto) => String(texto == null ? '' : texto)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 Orbita.almacen = {
-  COLECCIONES: ['clases', 'eventos', 'tareas', 'pagos', 'gastos', 'ingresos', 'metas', 'sesiones', 'planes', 'tareasBanco'],
+  COLECCIONES: ['clases', 'eventos', 'tareas', 'pagos', 'gastos', 'ingresos', 'metas', 'sesiones', 'planes', 'tareasBanco', 'movimientos', 'pagados'],
 
   // Bolsillos: partes de tu dinero con un uso (el dinero real está en tu banco; tú lo mueves)
   BOLSILLOS: [
@@ -266,6 +266,7 @@ Orbita.almacen = {
   marcarPagado(id) {
     const pago = this.todos('pagos').find((p) => p.id === id);
     if (!pago) return;
+    Orbita.datos.guardar('c:pagados', this.todos('pagados').concat({ id: Date.now().toString(36), nombre: pago.nombre, monto: pago.monto, vencia: pago.fecha, fecha: this.fecha() }));
     this.registrarGasto({ descripcion: pago.nombre, monto: pago.monto, categoria: 'pagos', fecha: this.fecha(), deUnPago: true });
     if (pago.mensual) {
       const d = this.aFecha(pago.fecha);
@@ -298,7 +299,61 @@ Orbita.almacen = {
     const r = this.sacar(b, bolsillo, datos.monto);
     this.guardarBolsillos(b);
     this.avisarFalta(r, bolsillo);
-    return this.agregar('gastos', Object.assign({ fecha: this.fecha() }, datos, { categoria: categoria.id, bolsillo, falto: r.falta }));
+    const gasto = this.agregar('gastos', Object.assign({ fecha: this.fecha() }, datos, { categoria: categoria.id, bolsillo, falto: r.falta }));
+    const cambios = {};
+    Object.entries(r.usados).forEach(([id, m]) => { cambios[id] = -m; });
+    this.anotar(datos.deUnPago ? 'pago' : 'salio', datos.descripcion, datos.monto, cambios, { refId: gasto.id, categoria: categoria.id, fecha: gasto.fecha });
+    return gasto;
+  },
+
+  /* ---------- Historial de movimientos ---------- */
+  // tipo: entro · salio · pago · movio   ·   cambios: { bolsillo: +monto / -monto }
+
+  anotar(tipo, texto, monto, cambios, extra = {}) {
+    const lista = this.todos('movimientos');
+    lista.push(Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), tipo, texto, monto, cambios, fecha: this.fecha(), hora: Date.now() }, extra));
+    Orbita.datos.guardar('c:movimientos', lista); // sin avisar: quien llama ya avisa
+  },
+
+  // Todo el historial, del más nuevo al más viejo (incluye ingresos y gastos de antes del historial)
+  historial() {
+    const lista = this.todos('movimientos').slice();
+    const conRef = new Set(lista.map((m) => m.refId).filter(Boolean));
+    this.todos('ingresos').filter((i) => !conRef.has(i.id))
+      .forEach((i) => lista.push({ id: 'i' + i.id, tipo: 'entro', texto: i.de || 'Llegó dinero', monto: i.monto, cambios: i.reparto || {}, fecha: i.fecha, hora: 0 }));
+    this.todos('gastos').filter((g) => !conRef.has(g.id))
+      .forEach((g) => lista.push({ id: 'g' + g.id, tipo: g.deUnPago ? 'pago' : 'salio', texto: g.descripcion, monto: g.monto, cambios: { [g.bolsillo || 'libre']: -g.monto }, categoria: g.categoria, fecha: g.fecha, hora: 0 }));
+    return lista.sort((a, b) => b.fecha.localeCompare(a.fecha) || b.hora - a.hora);
+  },
+
+  // Pasa dinero de un bolsillo a otro (nunca más de lo que hay)
+  moverBolsillo(de, a, monto) {
+    const b = this.bolsillos();
+    monto = Math.min(monto, Math.max(0, b[de]));
+    if (monto <= 0 || de === a) return 0;
+    b[de] -= monto;
+    b[a] += monto;
+    if (de === 'metas') this.bajarMetas(monto);
+    this.guardarBolsillos(b);
+    const nombre = (id) => this.BOLSILLOS.find((x) => x.id === id).nombre;
+    this.anotar('movio', `De ${nombre(de)} a ${nombre(a)}`, monto, { [de]: -monto, [a]: monto });
+    this.agregar('tareasBanco', { texto: `Mueve ${this.dinero(monto)} de ${nombre(de)} a ${nombre(a)}`, hecho: false, fecha: this.fecha(), de: 'Movimiento entre bolsillos' });
+    return monto;
+  },
+
+  /* ---------- Deshacer ---------- */
+  // Guarda cómo estaba todo lo de Finanzas para poder volver atrás
+  CLAVES_FINANZAS: ['bolsillos', 'c:pagos', 'c:gastos', 'c:ingresos', 'c:metas', 'c:tareasBanco', 'c:movimientos', 'c:pagados', 'historial-dinero'],
+
+  foto() {
+    const f = {};
+    this.CLAVES_FINANZAS.forEach((k) => { f[k] = Orbita.datos.leer(k, null); });
+    return f;
+  },
+
+  restaurar(f) {
+    Object.entries(f).forEach(([k, v]) => (v === null ? Orbita.datos.borrar(k) : Orbita.datos.guardar(k, v)));
+    window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'finanzas' } }));
   },
 
   // Saca dinero sin dejar ningún bolsillo en negativo. Si el bolsillo no alcanza, sigue con los demás
@@ -348,7 +403,7 @@ Orbita.almacen = {
 
   // Borra todo lo de Finanzas (no toca Agenda, Recuerdos ni tareas)
   reiniciarFinanzas() {
-    ['c:pagos', 'c:gastos', 'c:ingresos', 'c:metas', 'c:tareasBanco', 'bolsillos', 'historial-dinero'].forEach((k) => Orbita.datos.borrar(k));
+    this.CLAVES_FINANZAS.forEach((k) => Orbita.datos.borrar(k));
     window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'finanzas' } }));
   },
 
@@ -513,7 +568,11 @@ Orbita.almacen = {
       const cada = reparto.metas / lista.length;
       this.guardarTodos('metas', this.todos('metas').map((m) => (lista.some((x) => x.id === m.id) ? this.sumarAMeta(m, cada) : m)));
     }
-    return this.agregar('ingresos', Object.assign({ fecha: this.fecha() }, datos, { reparto, desdeAhorro, banco: this.tareasBanco(partes) }));
+    const ingreso = this.agregar('ingresos', Object.assign({ fecha: this.fecha() }, datos, { reparto, desdeAhorro, banco: this.tareasBanco(partes) }));
+    const cambios = Object.assign({}, reparto);
+    if (desdeAhorro) { cambios.ahorro = (cambios.ahorro || 0) - desdeAhorro; cambios.pagos = (cambios.pagos || 0) + desdeAhorro; }
+    this.anotar('entro', datos.de || 'Llegó dinero', datos.monto, cambios, { refId: ingreso.id });
+    return ingreso;
   },
 
   // Lo que tienes que hacer tú en tu banco después de repartir: [{ texto, hecho }]
@@ -614,6 +673,7 @@ Orbita.almacen = {
     b.metas += monto;
     this.guardarBolsillos(b);
     Orbita.datos.guardar('c:metas', this.todos('metas').map((m) => (m.id === id ? this.sumarAMeta(m, monto) : m)));
+    this.anotar('movio', `Apartado para ${meta.nombre}`, monto, { libre: -monto, metas: monto });
     this.agregar('tareasBanco', { texto: `Guarda ${this.dinero(monto)} para ${meta.nombre}`, hecho: false, fecha: this.fecha(), de: 'De tu dinero libre' });
   },
 
@@ -625,6 +685,7 @@ Orbita.almacen = {
     b.libre -= monto;
     b.pagos += monto;
     this.guardarBolsillos(b);
+    this.anotar('movio', `Apartado para ${nombre}`, monto, { libre: -monto, pagos: monto });
     this.agregar('tareasBanco', { texto: `Aparta ${this.dinero(monto)} para ${nombre}`, hecho: false, fecha: this.fecha(), de: 'De tu dinero libre' });
   },
 
@@ -636,7 +697,10 @@ Orbita.almacen = {
     const r = this.sacar(b, 'metas', meta.precio); // si faltaba algo, sale de Libre
     this.guardarBolsillos(b);
     this.avisarFalta(r, 'metas');
-    this.agregar('gastos', { descripcion: meta.nombre, monto: meta.precio, categoria: meta.tipo === 'ahorro' ? 'otro' : 'compras', bolsillo: 'metas', fecha: this.fecha() });
+    const gasto = this.agregar('gastos', { descripcion: meta.nombre, monto: meta.precio, categoria: meta.tipo === 'ahorro' ? 'otro' : 'compras', bolsillo: 'metas', fecha: this.fecha() });
+    const cambios = {};
+    Object.entries(r.usados).forEach(([k, m]) => { cambios[k] = -m; });
+    this.anotar('salio', meta.nombre, meta.precio, cambios, { refId: gasto.id, categoria: gasto.categoria });
     this.quitar('metas', id);
   },
 

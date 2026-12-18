@@ -296,6 +296,176 @@ Orbita.secciones = Orbita.secciones || {};
     dibujar();
   }
 
+  /* ---------- Pagar una deuda (con Sí / No y Deshacer) ---------- */
+
+  // Marca pagada y deja deshacerlo desde el aviso
+  function pagar(id) {
+    const deuda = A.todos('pagos').find((x) => x.id === id);
+    if (!deuda) return;
+    const antes = A.foto();
+    A.marcarPagado(id);
+    Orbita.app.avisar(`${deuda.nombre}: pagado ✓${deuda.mensual ? ' Pasó al otro mes.' : ''}`, {
+      texto: 'Deshacer',
+      alTocar: () => { A.restaurar(antes); Orbita.app.avisar('Listo, quedó como antes.'); }
+    });
+  }
+
+  // Botón Pagué → "¿Pagaste? Sí / No". Si no tocas nada en 5 segundos, vuelve a como estaba.
+  function conectarPague(zona) {
+    zona.querySelectorAll('[data-pague]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.pague;
+      const caja = document.createElement('span');
+      caja.className = 'fin-confirmar';
+      caja.innerHTML = '<span>¿Pagaste?</span><button type="button" class="fin-confirmar__si">Sí</button><button type="button" class="fin-confirmar__no">No</button>';
+      b.replaceWith(caja);
+      const volver = () => { if (caja.isConnected) caja.replaceWith(b); };
+      const tiempo = setTimeout(volver, 5000);
+      caja.querySelector('.fin-confirmar__no').addEventListener('click', () => { clearTimeout(tiempo); volver(); b.focus(); });
+      caja.querySelector('.fin-confirmar__si').addEventListener('click', () => { clearTimeout(tiempo); pagar(id); });
+      caja.querySelector('.fin-confirmar__si').focus();
+    }));
+  }
+
+  /* ---------- Tu dinero: historial, bolsillos y deudas ---------- */
+
+  const ICONOS = { entro: '↓', salio: '↑', pago: '✓', movio: '⇄' };
+  const nombreBolsillo = (id) => (A.BOLSILLOS.find((x) => x.id === id) || { nombre: id }).nombre;
+  const estadoDinero = { pestana: 'historial', filtro: 'todo', bolsillo: null };
+
+  function filaMovimiento(m, soloBolsillo) {
+    const signo = soloBolsillo ? (m.cambios[soloBolsillo] >= 0 ? '+' : '−') : m.tipo === 'entro' ? '+' : m.tipo === 'movio' ? '' : '−';
+    const monto = soloBolsillo ? Math.abs(m.cambios[soloBolsillo]) : m.monto;
+    const detalle = m.tipo === 'movio' ? 'Movimiento'
+      : m.tipo === 'entro' ? 'Entró'
+      : (A.CATEGORIAS.find((c) => c.id === m.categoria) || { nombre: m.tipo === 'pago' ? 'Pago' : 'Gasto' }).nombre;
+    const bolsillos = Object.keys(m.cambios || {}).filter((k) => m.cambios[k]).map(nombreBolsillo);
+    const hora = m.hora ? new Date(m.hora).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }) : '';
+    return `<li class="mov mov--${m.tipo}">
+      <span class="mov__icono" aria-hidden="true">${ICONOS[m.tipo] || '•'}</span>
+      <span class="mov__texto"><strong>${esc(m.texto)}</strong>
+        <small>${detalle}${!soloBolsillo && m.tipo !== 'movio' && bolsillos.length ? ' · ' + bolsillos.join(', ') : ''}${hora ? ' · ' + hora : ''}</small></span>
+      <strong class="mov__monto">${signo ? signo + ' ' : ''}${A.dinero(monto)}</strong>
+    </li>`;
+  }
+
+  // Lista agrupada por día
+  function listaPorDia(lista, soloBolsillo) {
+    if (!lista.length) return '<p class="nota">Todavía no hay nada aquí.</p>';
+    const dias = {};
+    lista.forEach((m) => { (dias[m.fecha] = dias[m.fecha] || []).push(m); });
+    return Object.keys(dias).map((f) => `
+      <h4 class="mov__dia">${f === A.fecha() ? 'Hoy' : A.aFecha(f).toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })}</h4>
+      <ul class="movs">${dias[f].map((m) => filaMovimiento(m, soloBolsillo)).join('')}</ul>`).join('');
+  }
+
+  function vistaHistorial() {
+    const filtros = [['todo', 'Todo'], ['entro', 'Entró'], ['salio', 'Salió'], ['movio', 'Movimientos']];
+    const f = estadoDinero.filtro;
+    const lista = A.historial().filter((m) => f === 'todo' || m.tipo === f || (f === 'salio' && m.tipo === 'pago'));
+    return `<div class="chips chips--fila">${filtros.map(([id, n]) => `<button class="chip" type="button" data-filtro-mov="${id}" aria-pressed="${f === id}">${n}</button>`).join('')}</div>
+      ${listaPorDia(lista)}`;
+  }
+
+  function vistaBolsillos() {
+    const b = A.bolsillos();
+    if (estadoDinero.bolsillo) {
+      const id = estadoDinero.bolsillo;
+      const lista = A.historial().filter((m) => m.cambios && m.cambios[id]);
+      return `<button class="boton boton--pastilla" type="button" data-volver>‹ Todos los bolsillos</button>
+        <div class="bolsillo__cabeza"><span class="etiqueta">${nombreBolsillo(id)}</span><strong>${A.dinero(b[id])}</strong></div>
+        ${listaPorDia(lista, id)}`;
+    }
+    return `<button class="boton boton--principal" type="button" data-mover>⇄ Mover entre bolsillos</button>
+      <ul class="bolsillos">${A.BOLSILLOS.map((x) => `<li><button type="button" data-bolsillo="${x.id}">
+        <span>${x.nombre}</span><strong>${A.dinero(b[x.id])}</strong><span aria-hidden="true">›</span></button></li>`).join('')}</ul>
+      <p class="nota" style="margin: 0">Toca un bolsillo para ver lo que entró y salió de él.</p>`;
+  }
+
+  function vistaDeudas() {
+    const d = A.estadoDeudas();
+    const pagados = A.todos('pagados').slice().reverse();
+    return `<button class="boton boton--principal" type="button" data-nuevo-pago>+ Agregar deuda</button>
+      <h4 class="mov__dia">Por pagar · ${A.dinero(d.total)}</h4>
+      ${d.lista.length ? `<ul class="fin-lista">${d.lista.map((p) => `<li class="fin-deuda">
+        <span class="fin-deuda__info fin-lista__nombre">${esc(p.nombre)}<small>${p.dias < 0 ? 'Vencida' : A.cuando(p.fecha)} · ${A.fechaCorta(p.fecha)} · ${p.falta ? 'falta ' + A.dineroCorto(p.falta) : '✓ apartado'}</small></span>
+        <strong>${A.dinero(p.monto)}</strong>
+        <button type="button" class="boton boton--pastilla fin-deuda__pague" data-pague="${p.id}">Pagué</button>
+      </li>`).join('')}</ul>` : '<p class="nota">No debes nada. ✓</p>'}
+      <h4 class="mov__dia">Ya pagadas</h4>
+      ${pagados.length ? `<ul class="movs">${pagados.map((p) => `<li class="mov mov--pago"><span class="mov__icono" aria-hidden="true">✓</span>
+        <span class="mov__texto"><strong>${esc(p.nombre)}</strong><small>Pagada el ${A.fechaCorta(p.fecha)} · vencía el ${A.fechaCorta(p.vencia)}</small></span>
+        <strong class="mov__monto">${A.dinero(p.monto)}</strong></li>`).join('')}</ul>` : '<p class="nota">Aquí verás lo que vayas pagando.</p>'}`;
+  }
+
+  // Ventana para mover entre bolsillos
+  function vistaMover() {
+    const b = A.bolsillos();
+    const opciones = (sel) => A.BOLSILLOS.map((x) => `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${x.nombre} (${A.dineroCorto(b[x.id])})</option>`).join('');
+    const de = A.BOLSILLOS.slice().sort((x, y) => b[y.id] - b[x.id])[0].id;
+    return `<button class="boton boton--pastilla" type="button" data-volver>‹ Volver</button>
+      <form class="formulario" id="form-mover" novalidate>
+        <label class="campo"><span class="campo__texto">De</span><select class="entrada" name="de">${opciones(de)}</select></label>
+        <label class="campo"><span class="campo__texto">A</span><select class="entrada" name="a">${opciones(de === 'ahorro' ? 'libre' : 'ahorro')}</select></label>
+        <label class="campo"><span class="campo__texto">¿Cuánto?</span><input class="entrada entrada--grande" name="monto" inputmode="numeric" autocomplete="off" placeholder="$ 0"></label>
+        <label class="campo campo--fila" id="aviso-ahorro" hidden><input type="checkbox" class="casilla" name="seguro"><span class="campo__texto">Sí, quiero sacar de mi ahorro</span></label>
+        <p class="formulario__error" role="alert" hidden></p>
+        <button class="boton boton--principal" type="submit">Mover</button>
+      </form>`;
+  }
+
+  function abrirDinero(pestana) {
+    estadoDinero.pestana = pestana || 'historial';
+    estadoDinero.bolsillo = null;
+    Orbita.app.abrirHoja('Tu dinero', () => '<div id="tu-dinero"></div>', () => pintarDinero());
+  }
+
+  function pintarDinero() {
+    const caja = document.getElementById('tu-dinero');
+    if (!caja) return;
+    const p = estadoDinero.pestana;
+    const vista = p === 'mover' ? vistaMover() : p === 'bolsillos' ? vistaBolsillos() : p === 'deudas' ? vistaDeudas() : vistaHistorial();
+    caja.innerHTML = `
+      <div class="pestanas pestanas--3" role="tablist">
+        ${[['historial', 'Historial'], ['bolsillos', 'Bolsillos'], ['deudas', 'Deudas']].map(([id, n]) => `<button type="button" role="tab" data-pestana="${id}" aria-selected="${p === id || (p === 'mover' && id === 'bolsillos')}">${n}</button>`).join('')}
+      </div>
+      <div class="tu-dinero__vista">${vista}</div>`;
+    caja.querySelectorAll('[data-pestana]').forEach((b) => b.addEventListener('click', () => { estadoDinero.pestana = b.dataset.pestana; estadoDinero.bolsillo = null; pintarDinero(); }));
+    caja.querySelectorAll('[data-filtro-mov]').forEach((b) => b.addEventListener('click', () => { estadoDinero.filtro = b.dataset.filtroMov; pintarDinero(); }));
+    caja.querySelectorAll('[data-bolsillo]').forEach((b) => b.addEventListener('click', () => { estadoDinero.bolsillo = b.dataset.bolsillo; pintarDinero(); }));
+    caja.querySelectorAll('[data-volver]').forEach((b) => b.addEventListener('click', () => { estadoDinero.pestana = 'bolsillos'; estadoDinero.bolsillo = null; pintarDinero(); }));
+    caja.querySelectorAll('[data-mover]').forEach((b) => b.addEventListener('click', () => { estadoDinero.pestana = 'mover'; pintarDinero(); }));
+    caja.querySelectorAll('[data-nuevo-pago]').forEach((b) => b.addEventListener('click', () => Orbita.formularios.abrir('pago')));
+    conectarPague(caja);
+    const form = caja.querySelector('#form-mover');
+    if (form) {
+      const avisoAhorro = form.querySelector('#aviso-ahorro');
+      const revisar = () => { avisoAhorro.hidden = form.elements.de.value !== 'ahorro'; };
+      form.elements.de.addEventListener('change', revisar);
+      revisar();
+      form.elements.monto.addEventListener('input', (e) => { const n = e.target.value.replace(/\D/g, ''); e.target.value = n ? A.dinero(Number(n)) : ''; });
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const de = form.elements.de.value, a = form.elements.a.value;
+        const monto = Number(form.elements.monto.value.replace(/\D/g, ''));
+        const error = form.querySelector('.formulario__error');
+        const hay = A.bolsillos()[de];
+        let mal = '';
+        if (de === a) mal = 'Elige dos bolsillos distintos.';
+        else if (!monto) mal = 'Escribe cuánto quieres mover.';
+        else if (monto > hay) mal = `En ${nombreBolsillo(de)} solo hay ${A.dinero(hay)}.`;
+        else if (de === 'ahorro' && !form.elements.seguro.checked) mal = 'Marca la casilla para sacar de tu ahorro.';
+        if (mal) { error.textContent = mal; error.hidden = false; return; }
+        A.moverBolsillo(de, a, monto);
+        Orbita.app.avisar(`Moviste ${A.dinero(monto)} de ${nombreBolsillo(de)} a ${nombreBolsillo(a)}. Hazlo en tu banco.`);
+        estadoDinero.pestana = 'bolsillos';
+        pintarDinero();
+      });
+    }
+  }
+
+  // Si la ventana "Tu dinero" está abierta y algo cambia, se vuelve a dibujar
+  window.addEventListener('orbita:cambio', () => { if (estadoDinero.pestana !== 'mover') pintarDinero(); });
+
   /* ---------- Ahora hazlo en tu banco ---------- */
 
   // Lista para marcar lo que ya hiciste en tu banco. Sin ingresoId: todo lo pendiente.
@@ -346,7 +516,7 @@ Orbita.secciones = Orbita.secciones || {};
   function hacer(accion) {
     const [que, dato] = accion.split(':');
     if (que === 'nuevo') Orbita.formularios.abrir(dato);
-    else if (que === 'pagado') A.marcarPagado(dato);
+    else if (que === 'pagado') pagar(dato);
     else if (que === 'comprar') A.comprarMeta(dato);
     else if (que === 'apartarMeta') ofrecerMeta(dato);
     else if (que === 'llego') llegoDinero();
@@ -488,8 +658,8 @@ Orbita.secciones = Orbita.secciones || {};
     const b = A.bolsillos();
     const total = A.totalCuentas();
     return `
-      <section class="fin-tengo">
-        <span class="etiqueta">Lo que tengo</span>
+      <section class="fin-tengo" id="ver-dinero" role="button" tabindex="0" aria-label="Lo que tengo: ${A.dinero(total)}. Ver historial, bolsillos y deudas">
+        <span class="fin-tengo__fila"><span class="etiqueta">Lo que tengo</span><span class="fin-tengo__ver">Historial ›</span></span>
         <span class="fin-tengo__total">${A.dinero(total)}</span>
         <div class="fin-cuentas">
           ${A.BOLSILLOS.map((x) => `<div class="fin-cuenta"><span>${x.nombre}</span><strong>${b[x.id] < 0 ? '− ' : ''}${A.dineroCorto(Math.abs(b[x.id]))}</strong></div>`).join('')}
@@ -517,18 +687,10 @@ Orbita.secciones = Orbita.secciones || {};
       conectarArriba();
     }));
     zona.querySelectorAll('[data-apartar]').forEach((b) => b.addEventListener('click', ofrecerApartar));
-    // Pagué: hay que tocar dos veces para que no se marque sin querer
-    zona.querySelectorAll('[data-pague]').forEach((b) => b.addEventListener('click', () => {
-      if (!b.dataset.seguro) {
-        b.dataset.seguro = '1';
-        b.textContent = '¿Seguro?';
-        b.classList.add('boton--principal');
-        return;
-      }
-      const deuda = A.todos('pagos').find((x) => x.id === b.dataset.pague);
-      A.marcarPagado(b.dataset.pague);
-      Orbita.app.avisar(`${deuda.nombre}: pagado ✓${deuda.mensual ? ' Pasó al otro mes.' : ''}`);
-    }));
+    conectarPague(zona);
+    const verDinero = document.getElementById('ver-dinero');
+    verDinero.addEventListener('click', (e) => { if (!e.target.closest('button')) abrirDinero('historial'); });
+    verDinero.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirDinero('historial'); } });
     zona.querySelectorAll('[data-nuevo-pago]').forEach((b) => b.addEventListener('click', () => Orbita.formularios.abrir('pago')));
     zona.querySelectorAll('[data-editar-pago]').forEach((b) => b.addEventListener('click', () => {
       Orbita.formularios.abrir('pago', null, A.todos('pagos').find((p) => p.id === b.dataset.editarPago));
@@ -547,7 +709,7 @@ Orbita.secciones = Orbita.secciones || {};
   });
 
   // Para abrir "Llegó dinero" desde otras secciones (ej. Mi día)
-  Orbita.finanzas = { llegoDinero, ofrecerApartar, ofrecerMeta };
+  Orbita.finanzas = { llegoDinero, ofrecerApartar, ofrecerMeta, pagar, abrirDinero };
 
   Orbita.secciones.finanzas = {
     nombre: 'Finanzas',

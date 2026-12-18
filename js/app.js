@@ -194,16 +194,26 @@ Orbita.app = {
   },
 
   // Mensaje corto abajo de la pantalla que se va solo
-  avisar(texto) {
+  // accion (opcional): { texto: 'Deshacer', alTocar() {...} }
+  avisar(texto, accion) {
     const viejo = document.getElementById('aviso-app');
     if (viejo) viejo.remove();
     const aviso = document.createElement('div');
-    aviso.className = 'aviso';
+    aviso.className = 'aviso' + (accion ? ' aviso--accion' : '');
     aviso.id = 'aviso-app';
     aviso.setAttribute('role', 'status');
-    aviso.textContent = texto;
+    const span = document.createElement('span');
+    span.textContent = texto;
+    aviso.appendChild(span);
+    if (accion) {
+      const boton = document.createElement('button');
+      boton.type = 'button';
+      boton.textContent = accion.texto;
+      boton.addEventListener('click', () => { aviso.remove(); accion.alTocar(); });
+      aviso.appendChild(boton);
+    }
     document.body.appendChild(aviso);
-    setTimeout(() => aviso.remove(), Math.max(4000, texto.length * 70)); // más tiempo si el texto es largo
+    setTimeout(() => aviso.remove(), Math.max(accion ? 7000 : 4000, texto.length * 70)); // más tiempo si el texto es largo
   },
 
   cambiarAjuste(clave, valor) {
