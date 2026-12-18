@@ -53,10 +53,12 @@ Orbita.formularios = {
       ]
     },
     meta: {
-      titulo: 'Nueva meta de compra', coleccion: 'metas', icono: '◎',
+      titulo: 'Nueva meta', coleccion: 'metas', icono: '◎',
       campos: [
-        { id: 'nombre', texto: '¿Qué quieres comprar?', tipo: 'texto', obligatorio: true, ejemplo: 'Audífonos' },
-        { id: 'precio', texto: '¿Cuánto cuesta?', tipo: 'dinero', obligatorio: true }
+        { id: 'tipo', texto: '¿Qué es?', tipo: 'elegir', opciones: [['compra', 'Comprar algo'], ['ahorro', 'Ahorrar para algo']] },
+        { id: 'nombre', texto: '¿Para qué?', tipo: 'texto', obligatorio: true, ejemplo: 'Audífonos, viaje, matrícula…' },
+        { id: 'precio', texto: '¿Cuánto necesitas?', tipo: 'dinero', obligatorio: true },
+        { id: 'fecha', texto: '¿Para cuándo? (opcional)', tipo: 'fecha' }
       ]
     }
   },
@@ -180,8 +182,9 @@ Orbita.formularios = {
         else if (tipo === 'gasto') nuevo = Orbita.almacen.registrarGasto(datos); // le resta a su bolsillo
         else if (tipo === 'meta') nuevo = Orbita.almacen.agregar('metas', Object.assign(datos, { ahorrado: 0 }));
         else nuevo = Orbita.almacen.agregar(def.coleccion, datos);
-        // Una deuda o pago nuevo: si tienes dinero libre, te ofrece apartar
+        // Una deuda, pago o meta nueva: si tienes dinero libre, te ofrece apartar
         if (tipo === 'pago' && !existente && Orbita.finanzas) setTimeout(() => Orbita.finanzas.ofrecerApartar(), 60);
+        if (tipo === 'meta' && !existente && Orbita.finanzas) setTimeout(() => Orbita.finanzas.ofrecerMeta(nuevo.id), 60);
         if (alGuardar) alGuardar(nuevo);
       });
     });

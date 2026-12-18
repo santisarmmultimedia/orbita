@@ -511,7 +511,7 @@ Orbita.almacen = {
       const pendientes = this.todos('metas').filter((m) => m.ahorrado < m.precio);
       const lista = pendientes.length ? pendientes : this.todos('metas');
       const cada = reparto.metas / lista.length;
-      this.guardarTodos('metas', this.todos('metas').map((m) => (lista.some((x) => x.id === m.id) ? Object.assign({}, m, { ahorrado: m.ahorrado + cada }) : m)));
+      this.guardarTodos('metas', this.todos('metas').map((m) => (lista.some((x) => x.id === m.id) ? this.sumarAMeta(m, cada) : m)));
     }
     return this.agregar('ingresos', Object.assign({ fecha: this.fecha() }, datos, { reparto, desdeAhorro, banco: this.tareasBanco(partes) }));
   },
@@ -572,6 +572,51 @@ Orbita.almacen = {
     return { pago: p, monto, libre, maximo: Math.min(libre, p.falta) };
   },
 
+  /* ---------- Apartar de Libre para una meta ---------- */
+
+  // Suma a una meta y anota cuánto se le puso este mes
+  sumarAMeta(m, monto) {
+    const mes = this.fecha().slice(0, 7);
+    const esteMes = m.apartadoMes && m.apartadoMes.mes === mes ? m.apartadoMes.monto : 0;
+    return Object.assign({}, m, { ahorrado: m.ahorrado + monto, apartadoMes: { mes, monto: esteMes + monto } });
+  },
+
+  // ¿Conviene apartar de Libre para una meta? Solo si las deudas de este mes ya están cubiertas.
+  // Con fecha: lo que falta entre los meses que quedan. Sin fecha: el 20 % de Libre (una vez al mes).
+  sugerenciaMeta(id) {
+    const libre = Math.max(0, this.bolsillos().libre);
+    if (libre < 1000 || this.estadoDeudas().faltaUrgente > 0) return null;
+    const mes = this.fecha().slice(0, 7);
+    const candidatas = this.todos('metas').filter((m) => m.ahorrado < m.precio && (!id || m.id === id))
+      .sort((a, b) => (a.fecha || '9999').localeCompare(b.fecha || '9999'));
+    for (const m of candidatas) {
+      const falta = m.precio - m.ahorrado;
+      const esteMes = m.apartadoMes && m.apartadoMes.mes === mes ? m.apartadoMes.monto : 0;
+      let cuanto;
+      if (m.fecha) {
+        const meses = Math.max(1, Math.ceil(this.diasEntre(this.fecha(), m.fecha) / 30));
+        cuanto = Math.ceil((falta + esteMes) / meses / 1000) * 1000 - esteMes;
+      } else {
+        cuanto = esteMes ? 0 : Math.round((libre * 0.2) / 1000) * 1000;
+      }
+      const monto = Math.min(libre, falta, Math.max(0, cuanto));
+      if (monto >= 1000) return { meta: m, monto, libre, falta, maximo: Math.min(libre, falta) };
+    }
+    return null;
+  },
+
+  apartarParaMeta(id, monto) {
+    const b = this.bolsillos();
+    monto = Math.min(monto, Math.max(0, b.libre));
+    const meta = this.todos('metas').find((m) => m.id === id);
+    if (monto <= 0 || !meta) return;
+    b.libre -= monto;
+    b.metas += monto;
+    this.guardarBolsillos(b);
+    Orbita.datos.guardar('c:metas', this.todos('metas').map((m) => (m.id === id ? this.sumarAMeta(m, monto) : m)));
+    this.agregar('tareasBanco', { texto: `Guarda ${this.dinero(monto)} para ${meta.nombre}`, hecho: false, fecha: this.fecha(), de: 'De tu dinero libre' });
+  },
+
   // Pasa dinero de Libre a Pagos y deudas, y lo deja en la lista para tu banco
   apartarDeLibre(monto, nombre) {
     const b = this.bolsillos();
@@ -591,7 +636,7 @@ Orbita.almacen = {
     const r = this.sacar(b, 'metas', meta.precio); // si faltaba algo, sale de Libre
     this.guardarBolsillos(b);
     this.avisarFalta(r, 'metas');
-    this.agregar('gastos', { descripcion: meta.nombre, monto: meta.precio, categoria: 'compras', bolsillo: 'metas', fecha: this.fecha() });
+    this.agregar('gastos', { descripcion: meta.nombre, monto: meta.precio, categoria: meta.tipo === 'ahorro' ? 'otro' : 'compras', bolsillo: 'metas', fecha: this.fecha() });
     this.quitar('metas', id);
   },
 

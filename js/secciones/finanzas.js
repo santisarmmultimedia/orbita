@@ -140,29 +140,73 @@ Orbita.secciones = Orbita.secciones || {};
   function metas() {
     const lista = A.todos('metas');
     if (!lista.length) {
-      return { color: 'recuerdos', etiqueta: 'Metas de compra', vacio: { texto: 'Algo que quieras comprar y ahorrar para eso.', boton: 'Meta', hacer: 'nuevo:meta' } };
+      return { color: 'recuerdos', etiqueta: 'Metas', vacio: { texto: 'Algo que quieras comprar o un propósito para ahorrar.', boton: 'Meta', hacer: 'nuevo:meta' } };
     }
-    const lista2 = lista.map((m) => Object.assign({ pct: Math.min(1, m.ahorrado / m.precio) }, m));
-    const lista3 = lista2.slice().sort((a, b) => b.pct - a.pct);
-    const lista0 = lista3[0];
-    const lista_ = lista3.find((m) => m.pct >= 1);
+    const conPct = lista.map((m) => Object.assign({ pct: Math.min(1, m.ahorrado / m.precio) }, m)).sort((a, b) => b.pct - a.pct);
+    const primera = conPct[0];
+    const lista_ = conPct.find((m) => m.pct >= 1);
     const precio = lista.reduce((a, m) => a + m.precio, 0);
     const ahorrado = lista.reduce((a, m) => a + Math.min(m.ahorrado, m.precio), 0);
+    const idea = A.sugerenciaMeta();
+    const acciones = [];
+    if (lista_) acciones.push({ texto: (lista_.tipo === 'ahorro' ? 'Ya usé ' : 'Ya compré ') + esc(lista_.nombre), hacer: 'comprar:' + lista_.id });
+    if (idea) acciones.push({ texto: `Apartar ${A.dineroCorto(idea.monto)}`, hacer: 'apartarMeta:' + idea.meta.id });
+    if (acciones.length < 2) acciones.push({ texto: '+ Meta', hacer: 'nuevo:meta' });
     return {
       color: 'recuerdos',
-      etiqueta: 'Metas de compra',
-      valor: esc(lista0.nombre),
-      sub: `${A.dinero(Math.min(lista0.ahorrado, lista0.precio))} de ${A.dinero(lista0.precio)}`,
-      lista: lista3.map((m) => [esc(m.nombre), Math.round(m.pct * 100) + ' %']),
-      acciones: [lista_ ? { texto: 'Ya compré ' + esc(lista_.nombre), hacer: 'comprar:' + lista_.id } : { texto: '+ Meta', hacer: 'nuevo:meta' }],
+      etiqueta: idea ? `💡 ${A.dineroCorto(idea.libre)} libres` : 'Metas',
+      valor: esc(primera.nombre),
+      sub: `${A.dinero(Math.min(primera.ahorrado, primera.precio))} de ${A.dinero(primera.precio)}${primera.fecha ? ' · ' + A.fechaCorta(primera.fecha) : ''}`,
+      lista: conPct.map((m) => [esc(m.nombre) + (m.tipo === 'ahorro' ? ' · ahorro' : ''), Math.round(m.pct * 100) + ' %']),
+      acciones,
       grafica: {
-        serie: lista3.map((m) => Math.round(m.pct * 100)),
-        avance: lista0.pct,
-        partes: lista3.map((m) => [esc(m.nombre), Math.max(1, Math.min(m.ahorrado, m.precio))]),
+        serie: conPct.map((m) => Math.round(m.pct * 100)),
+        avance: primera.pct,
+        partes: conPct.map((m) => [esc(m.nombre), Math.max(1, Math.min(m.ahorrado, m.precio))]),
         resumen: `${A.dinero(ahorrado)} ahorrados de ${A.dinero(precio)}`,
         auto: { m: 'anillo', l: 'barras' }
       }
     };
+  }
+
+  // Ventana para apartar de Libre para una meta (al crearla o desde una sugerencia)
+  function ofrecerMeta(id) {
+    const s = A.sugerenciaMeta(id);
+    if (!s) return;
+    let monto = s.monto;
+    const paso = s.maximo >= 500000 ? 10000 : 5000;
+    const porque = s.meta.fecha
+      ? `es para el ${A.fechaCorta(s.meta.fecha)} (en ${Math.max(1, Math.ceil(A.diasEntre(A.fecha(), s.meta.fecha) / 30))} meses), así que la parte de este mes`
+      : 'el 20 % de lo que tienes libre';
+    Orbita.app.abrirHoja('¿Apartar para tu meta?', () => `
+      <p style="margin: 0">Tienes <strong>${A.dinero(s.libre)}</strong> libres. Para <strong>${esc(s.meta.nombre)}</strong> faltan ${A.dinero(s.falta)}.</p>
+      <p class="nota" style="margin: 0">Te sugiero ${A.dinero(s.monto)}: ${porque}.</p>
+      <div class="reparto__control" style="justify-content: center; gap: 14px">
+        <button class="boton boton--redondo" type="button" data-cambio="-1" aria-label="Menos">−</button>
+        <strong class="reparto__monto apartar__monto" id="monto-apartar" aria-live="polite">${A.dinero(monto)}</strong>
+        <button class="boton boton--redondo" type="button" data-cambio="1" aria-label="Más">+</button>
+      </div>
+      <button class="boton boton--principal" type="button" data-si>Apartar</button>
+      <button class="boton" type="button" data-no>Ahora no</button>`,
+    (hoja) => {
+      const pintar = () => {
+        hoja.querySelector('#monto-apartar').textContent = A.dinero(monto);
+        hoja.querySelector('[data-cambio="-1"]').disabled = monto <= 0;
+        hoja.querySelector('[data-cambio="1"]').disabled = monto >= s.maximo;
+      };
+      hoja.querySelectorAll('[data-cambio]').forEach((b) => b.addEventListener('click', () => {
+        monto = Math.max(0, Math.min(s.maximo, monto + paso * Number(b.dataset.cambio)));
+        pintar();
+      }));
+      pintar();
+      hoja.querySelector('[data-no]').addEventListener('click', () => Orbita.app.cerrarHoja());
+      hoja.querySelector('[data-si]').addEventListener('click', () => {
+        Orbita.app.cerrarHoja();
+        if (!monto) return;
+        A.apartarParaMeta(s.meta.id, monto);
+        Orbita.app.avisar(`Apartado ${A.dinero(monto)} para ${s.meta.nombre}. Hazlo en tu banco.`);
+      });
+    });
   }
 
   Orbita.bloques.registrar('finanzas', {
@@ -171,7 +215,7 @@ Orbita.secciones = Orbita.secciones || {};
     gastosMes:   { nombre: 'Gastos del mes', descripcion: 'Por categoría', inicial: true, tamano: 'm', dibujar: B(gastosMes, true) },
     ahorro:      { nombre: 'Ahorro', descripcion: 'Lo que llevas ahorrado', inicial: true, tamano: 's', dibujar: B(ahorro, true) },
     movimientos: { nombre: 'Movimientos', descripcion: 'Lo que entra y sale', inicial: true, tamano: 's', dibujar: B(movimientos, true) },
-    metas:       { nombre: 'Metas de compra', descripcion: 'Aparece cuando agregas una', tamano: 'm', dibujar: B(metas, true) }
+    metas:       { nombre: 'Metas', descripcion: 'Compras o propósitos para ahorrar', tamano: 'm', dibujar: B(metas, true) }
   });
 
   /* ---------- Llegó dinero ---------- */
@@ -305,6 +349,7 @@ Orbita.secciones = Orbita.secciones || {};
     if (que === 'nuevo') Orbita.formularios.abrir(dato);
     else if (que === 'pagado') A.marcarPagado(dato);
     else if (que === 'comprar') A.comprarMeta(dato);
+    else if (que === 'apartarMeta') ofrecerMeta(dato);
     else if (que === 'llego') llegoDinero();
   }
 
@@ -457,7 +502,7 @@ Orbita.secciones = Orbita.secciones || {};
       ${avisoBanco()}
       ${tarjetaGastos()}
       ${tarjetaDeudas()}
-      ${A.todos('metas').length ? '' : '<button class="boton boton--pastilla anotar" type="button" id="nueva-meta">+ Meta de compra</button>'}`;
+      ${A.todos('metas').length ? '' : '<button class="boton boton--pastilla anotar" type="button" id="nueva-meta">+ Meta (comprar o ahorrar para algo)</button>'}`;
   }
 
   function conectarArriba() {
@@ -490,7 +535,7 @@ Orbita.secciones = Orbita.secciones || {};
   });
 
   // Para abrir "Llegó dinero" desde otras secciones (ej. Mi día)
-  Orbita.finanzas = { llegoDinero, ofrecerApartar };
+  Orbita.finanzas = { llegoDinero, ofrecerApartar, ofrecerMeta };
 
   Orbita.secciones.finanzas = {
     nombre: 'Finanzas',
