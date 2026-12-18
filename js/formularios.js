@@ -19,7 +19,7 @@ Orbita.formularios = {
       campos: [
         { id: 'descripcion', texto: '¿En qué?', tipo: 'texto', obligatorio: true, ejemplo: 'Almuerzo' },
         { id: 'monto', texto: '¿Cuánto?', tipo: 'dinero', obligatorio: true },
-        { id: 'categoria', texto: 'Categoría', tipo: 'elegir', opciones: Orbita.almacen.CATEGORIAS.map((c) => [c.id, c.nombre]) },
+        { id: 'categoria', texto: 'Categoría', tipo: 'elegir', opciones: () => Orbita.almacen.CATEGORIAS.map((c) => [c.id, c.nombre]) },
         { id: 'fecha', texto: 'Fecha', tipo: 'fecha', hoy: true }
       ]
     },
@@ -87,11 +87,14 @@ Orbita.formularios = {
         return `<label class="campo">${etiqueta}<input class="entrada" id="${id}" name="${c.id}" type="time"></label>`;
       case 'si-no':
         return `<label class="campo campo--fila"><input type="checkbox" name="${c.id}" class="casilla">${etiqueta}</label>`;
-      case 'elegir':
+      case 'elegir': {
+        const opciones = typeof c.opciones === 'function' ? c.opciones() : c.opciones;
+        c = Object.assign({}, c, { opciones });
         return `<fieldset class="campo"><legend class="campo__texto">${c.texto}</legend>
           <div class="opciones" style="grid-template-columns: repeat(${c.opciones.length > 4 ? 3 : c.opciones.length}, minmax(0, 1fr))">
             ${c.opciones.map(([v, n], i) => `<button class="opcion" type="button" data-elegir="${c.id}" data-valor="${v}" aria-pressed="${c.inicial ? v === c.inicial : i === 0}" style="min-height: 44px">${n}</button>`).join('')}
           </div></fieldset>`;
+      }
       case 'dias':
         return `<fieldset class="campo"><legend class="campo__texto">${c.texto}</legend>
           <div class="opciones" style="grid-template-columns: repeat(7, minmax(0, 1fr))">
@@ -103,9 +106,11 @@ Orbita.formularios = {
   },
 
   // tipo: tarea, gasto…  ·  alGuardar(nuevo): opcional  ·  existente: para editar algo ya guardado
-  abrir(tipo, alGuardar, existente) {
+  // opciones: { titulo, prefill (llena los campos), antes() (se hace justo antes de guardar) }
+  abrir(tipo, alGuardar, existente, opciones = {}) {
     const def = this.TIPOS[tipo];
-    const titulo = existente ? 'Editar ' + def.titulo.replace(/^Nuev[oa] /, '') : def.titulo;
+    const titulo = opciones.titulo || (existente ? 'Editar ' + def.titulo.replace(/^Nuev[oa] /, '') : def.titulo);
+    const relleno = existente || opciones.prefill;
     Orbita.app.abrirHoja(titulo, () => `
       <form class="formulario" novalidate>
         ${def.campos.map((c) => this.campo(c)).join('')}
@@ -116,9 +121,9 @@ Orbita.formularios = {
     (hoja) => {
       const form = hoja.querySelector('form');
       // Al editar: llena los campos con lo guardado
-      if (existente) {
+      if (relleno) {
         def.campos.forEach((c) => {
-          const v = existente[c.id];
+          const v = relleno[c.id];
           if (v == null) return;
           if (c.tipo === 'dias') form.querySelectorAll('[data-dia]').forEach((b) => b.setAttribute('aria-pressed', v.includes(Number(b.dataset.dia))));
           else if (c.tipo === 'elegir') form.querySelectorAll(`[data-elegir="${c.id}"]`).forEach((b) => b.setAttribute('aria-pressed', b.dataset.valor === String(v)));
@@ -126,6 +131,8 @@ Orbita.formularios = {
           else if (c.tipo === 'dinero') form.elements[c.id].value = Orbita.almacen.dinero(v);
           else if (form.elements[c.id]) form.elements[c.id].value = v;
         });
+      }
+      if (existente) {
         form.querySelector('[data-borrar]').addEventListener('click', () => {
           Orbita.app.cerrarHoja();
           Orbita.almacen.quitar(def.coleccion, existente.id);
@@ -176,6 +183,7 @@ Orbita.formularios = {
           return;
         }
         Orbita.app.cerrarHoja();
+        if (opciones.antes) opciones.antes();
         let nuevo;
         if (existente) Orbita.almacen.actualizar(def.coleccion, existente.id, datos);
         else if (tipo === 'gasto') nuevo = Orbita.almacen.registrarGasto(datos); // le resta a su bolsillo

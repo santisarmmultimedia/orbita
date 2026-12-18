@@ -578,3 +578,28 @@ div.fin-cuenta { cursor: default; }
 .fin-confirmar__no { border: 1px solid var(--borde); background: transparent; color: var(--texto); }
 .aviso--accion { display: flex; align-items: center; gap: 12px; text-align: left; }
 .aviso--accion button { flex: none; border: none; background: transparent; color: var(--acento); font: inherit; font-weight: 800; cursor: pointer; padding: 6px 4px; }
+
+/* ---------- Para hoy, resumen del mes, reparto y colchón ---------- */
+.para-hoy .etiqueta { color: var(--acento); }
+.para-hoy__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.para-hoy__lista li { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
+.para-hoy__lista li + li { border-top: 1px solid var(--borde); }
+.para-hoy__icono { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--acento) 14%, transparent); }
+.para-hoy__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 0.875rem; }
+.para-hoy__texto small { color: var(--texto-suave); font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.para-hoy__lista .boton { flex: none; min-height: 34px; color: var(--acento); }
+.mov[data-mov] { cursor: pointer; }
+.mov[data-mov]:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; border-radius: 8px; }
+.mov__detalle { display: flex; flex-direction: column; gap: 2px; }
+.mov__grande { font-size: 2rem; font-weight: 800; }
+.mov__detalle .nota { margin: 0; }
+.fin-verde { color: var(--finanzas); }
+.resumen > div small { font-size: 0.6875rem; font-weight: 700; }
+.resumen__barras { display: flex; flex-direction: column; gap: 8px; }
+.resumen__barras > div { display: grid; grid-template-columns: 90px 1fr auto; align-items: center; gap: 10px; font-size: 0.8125rem; }
+.resumen__barras i { height: 10px; border-radius: 999px; background: var(--finanzas); min-width: 4px; }
+.ajustar__fila { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 700; }
+.ajustar__pct { display: flex; align-items: center; gap: 6px; }
+.ajustar__pct .entrada { width: 80px; text-align: center; }
+.ajustar__propio { display: flex; align-items: center; gap: 8px; }
+.ajustar__propio .ajustar__fila { flex: 1; }
