@@ -3,7 +3,7 @@
    IMPORTANTE: cada vez que cambies un archivo, sube el número de VERSION
    para que el iPhone descargue la versión nueva. */
 
-const VERSION = 'orbita-v13';
+const VERSION = 'orbita-v14';
 
 const ARCHIVOS = [
   './',
@@ -50,7 +50,7 @@ self.addEventListener('activate', (evento) => {
 self.addEventListener('fetch', (evento) => {
   if (evento.request.method !== 'GET') return;
   evento.respondWith(
-    fetch(evento.request)
+    fetch(evento.request, { cache: 'no-cache' }) // siempre pregunta si hay algo nuevo
       .then((respuesta) => {
         const copia = respuesta.clone();
         if (respuesta.ok && evento.request.url.startsWith(self.location.origin)) {
