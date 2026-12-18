@@ -518,3 +518,14 @@ div.fin-cuenta { cursor: default; }
 .banco__item[aria-pressed="true"] .banco__check { background: var(--acento); }
 .banco__item[aria-pressed="true"] > span:last-child { text-decoration: line-through; }
 .banco__libre { margin: 0; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--finanzas) 14%, transparent); }
+
+/* ---------- Ajustes por apartados ---------- */
+.ajustes { display: flex; flex-direction: column; gap: 14px; }
+.ajustes__apartado { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--radio-tarjeta); background: var(--superficie); border: 1px solid var(--borde); }
+.ajustes__titulo { margin: 0; font-size: 1.125rem; font-weight: 800; }
+.ajustes__apartado > .etiqueta { color: var(--acento); }
+.ajustes__pronto { margin: 0; }
+.perfil { display: flex; align-items: flex-end; gap: 12px; }
+.perfil__foto { flex: none; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem; font-weight: 800; background: var(--acento); color: var(--sobre-acento, #fff); }
+.boton:disabled { opacity: 0.45; cursor: not-allowed; }
+.aviso { max-width: calc(100% - 32px); text-align: center; }

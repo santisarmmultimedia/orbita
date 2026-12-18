@@ -34,7 +34,7 @@ Orbita.app = {
           <div class="fecha">${this.fechaDeHoy()}</div>
           <h1 class="titulo-pantalla">${seccion.titulo}</h1>
         </div>
-        <button class="boton boton--redondo boton--principal" type="button" id="abrir-ajustes" aria-label="Abrir ajustes">S</button>
+        <button class="boton boton--redondo boton--principal" type="button" id="abrir-ajustes" aria-label="Abrir ajustes">${Orbita.esc((Orbita.ajustes.valores.nombre || 'S').charAt(0).toUpperCase())}</button>
       </header>
       ${seccion.dibujar()}`;
     document.getElementById('abrir-ajustes').addEventListener('click', () => this.abrirAjustes());
@@ -95,54 +95,76 @@ Orbita.app = {
     this.dibujarAjustes();
   },
 
+  // Ajustes por apartados: Perfil, Configuración, Datos y Sesión
   dibujarAjustes() {
     const a = Orbita.ajustes;
     const v = a.valores;
     const temas = [['auto', 'Automático'], ['claro', 'Claro'], ['oscuro', 'Oscuro']];
+    const A = Orbita.almacen;
+    const movimientos = A.todos('ingresos').length + A.todos('gastos').length + A.todos('pagos').length + A.todos('metas').length;
     document.getElementById('contenido-ajustes').innerHTML = `
-      <div style="display: flex; flex-direction: column; gap: var(--espacio-4)">
-        <label class="campo">
-          <span class="etiqueta" style="color: var(--acento)">Tu nombre</span>
-          <input class="entrada" id="ajuste-nombre" autocomplete="given-name" value="${Orbita.esc(v.nombre)}" placeholder="¿Cómo te saludo?">
-        </label>
+      <div class="ajustes">
+        <section class="ajustes__apartado" aria-labelledby="ap-perfil">
+          <h3 class="ajustes__titulo" id="ap-perfil">Perfil</h3>
+          <div class="perfil">
+            <span class="perfil__foto" aria-hidden="true">${Orbita.esc((v.nombre || 'S').charAt(0).toUpperCase())}</span>
+            <label class="campo" style="flex: 1">
+              <span class="campo__texto">Tu nombre</span>
+              <input class="entrada" id="ajuste-nombre" autocomplete="given-name" value="${Orbita.esc(v.nombre)}" placeholder="¿Cómo te saludo?">
+            </label>
+          </div>
+          <p class="nota ajustes__pronto">Foto, correo y copia en la nube llegan con el inicio de sesión.</p>
+        </section>
 
-        <span class="etiqueta" style="color: var(--acento)">Tema</span>
-        <div class="opciones">
-          ${temas.map(([id, nombre]) => `<button class="opcion" type="button" data-tema="${id}" aria-pressed="${v.tema === id}">${nombre}</button>`).join('')}
-        </div>
+        <section class="ajustes__apartado" aria-labelledby="ap-config">
+          <h3 class="ajustes__titulo" id="ap-config">Configuración</h3>
+          <span class="etiqueta">Tema</span>
+          <div class="opciones">
+            ${temas.map(([id, nombre]) => `<button class="opcion" type="button" data-tema="${id}" aria-pressed="${v.tema === id}">${nombre}</button>`).join('')}
+          </div>
+          <span class="etiqueta">Colores</span>
+          <div class="opciones" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
+            ${a.PALETAS.map((p) => `<button class="opcion" type="button" data-paleta="${p.id}" aria-pressed="${v.paleta === p.id}">
+                <span class="puntos">${p.colores.map((c) => `<span style="background: ${c}"></span>`).join('')}</span>${p.nombre}
+              </button>`).join('')}
+          </div>
+          <span class="etiqueta">Tamaño de letra</span>
+          <div class="opciones">
+            ${a.TAMANOS.map((t) => `<button class="opcion" type="button" data-tamano="${t.id}" aria-pressed="${v.tamano === t.id}">
+                <span style="font-size: ${16 + t.id * 4}px; font-weight: 800">Aa</span>${t.nombre}
+              </button>`).join('')}
+          </div>
+          <span class="etiqueta">Accesibilidad</span>
+          <div class="fila">
+            <div class="fila__texto"><strong>Alto contraste</strong><span class="nota">Textos y bordes más marcados</span></div>
+            <button class="interruptor" type="button" role="switch" data-ajuste="contraste" aria-checked="${v.contraste}" aria-label="Alto contraste"></button>
+          </div>
+          <div class="fila">
+            <div class="fila__texto"><strong>Reducir animaciones</strong><span class="nota">Si tu celular ya lo tiene activado, se respeta</span></div>
+            <button class="interruptor" type="button" role="switch" data-ajuste="reducir" aria-checked="${v.reducir}" aria-label="Reducir animaciones"></button>
+          </div>
+          <button class="boton" type="button" id="restablecer">Restablecer apariencia</button>
+        </section>
 
-        <span class="etiqueta" style="color: var(--acento)">Colores</span>
-        <div class="opciones" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
-          ${a.PALETAS.map((p) => `<button class="opcion" type="button" data-paleta="${p.id}" aria-pressed="${v.paleta === p.id}">
-              <span class="puntos">${p.colores.map((c) => `<span style="background: ${c}"></span>`).join('')}</span>${p.nombre}
-            </button>`).join('')}
-        </div>
+        <section class="ajustes__apartado" aria-labelledby="ap-datos">
+          <h3 class="ajustes__titulo" id="ap-datos">Datos</h3>
+          <div class="fila__texto"><strong>Empezar Finanzas de cero</strong>
+            <span class="nota">Borra dinero, bolsillos, gastos, ingresos, pagos, deudas y metas${movimientos ? ` (${movimientos} registros)` : ''}. No toca tu Agenda, tus tareas ni tus Recuerdos.</span></div>
+          <button class="boton boton--peligro" type="button" id="reiniciar-finanzas" ${movimientos || A.totalCuentas() ? '' : 'disabled'}>Empezar Finanzas de cero</button>
+        </section>
 
-        <span class="etiqueta" style="color: var(--acento)">Tamaño de letra</span>
-        <div class="opciones">
-          ${a.TAMANOS.map((t) => `<button class="opcion" type="button" data-tamano="${t.id}" aria-pressed="${v.tamano === t.id}">
-              <span style="font-size: ${16 + t.id * 4}px; font-weight: 800">Aa</span>${t.nombre}
-            </button>`).join('')}
-        </div>
-        <p class="nota" style="margin: 0">Vista previa: así se lee un texto normal de la app.</p>
-
-        <span class="etiqueta" style="color: var(--acento)">Accesibilidad</span>
-        <div class="fila">
-          <div class="fila__texto"><strong>Alto contraste</strong><span class="nota">Textos y bordes más marcados</span></div>
-          <button class="interruptor" type="button" role="switch" data-ajuste="contraste" aria-checked="${v.contraste}" aria-label="Alto contraste"></button>
-        </div>
-        <div class="fila">
-          <div class="fila__texto"><strong>Reducir animaciones</strong><span class="nota">Si tu iPhone ya lo tiene activado, se respeta</span></div>
-          <button class="interruptor" type="button" role="switch" data-ajuste="reducir" aria-checked="${v.reducir}" aria-label="Reducir animaciones"></button>
-        </div>
-
-        <button class="boton" type="button" id="restablecer">Restablecer ajustes</button>
+        <section class="ajustes__apartado" aria-labelledby="ap-sesion">
+          <h3 class="ajustes__titulo" id="ap-sesion">Sesión</h3>
+          <button class="boton" type="button" disabled>Cerrar sesión</button>
+          <p class="nota ajustes__pronto">Llega con el inicio de sesión. Por ahora todo se guarda solo en este celular.</p>
+        </section>
       </div>`;
 
     const zona = document.getElementById('contenido-ajustes');
     document.getElementById('ajuste-nombre').addEventListener('change', (e) => {
       Orbita.ajustes.cambiar('nombre', e.target.value.trim());
       this.dibujar(); // el saludo de arriba cambia
+      zona.querySelector('.perfil__foto').textContent = (e.target.value.trim() || 'S').charAt(0).toUpperCase();
     });
     zona.querySelectorAll('[data-tema]').forEach((b) => b.addEventListener('click', () => this.cambiarAjuste('tema', b.dataset.tema)));
     zona.querySelectorAll('[data-paleta]').forEach((b) => b.addEventListener('click', () => this.cambiarAjuste('paleta', b.dataset.paleta)));
@@ -156,6 +178,32 @@ Orbita.app = {
         this.dibujarAjustes();
       }
     });
+    // Borrar Finanzas: hay que tocar dos veces
+    const reiniciar = document.getElementById('reiniciar-finanzas');
+    reiniciar.addEventListener('click', () => {
+      if (!reiniciar.dataset.seguro) {
+        reiniciar.dataset.seguro = '1';
+        reiniciar.textContent = 'Toca otra vez para borrar todo lo de Finanzas';
+        return;
+      }
+      Orbita.almacen.reiniciarFinanzas();
+      this.dibujar();
+      this.dibujarAjustes();
+      this.avisar('Finanzas quedó en cero');
+    });
+  },
+
+  // Mensaje corto abajo de la pantalla que se va solo
+  avisar(texto) {
+    const viejo = document.getElementById('aviso-app');
+    if (viejo) viejo.remove();
+    const aviso = document.createElement('div');
+    aviso.className = 'aviso';
+    aviso.id = 'aviso-app';
+    aviso.setAttribute('role', 'status');
+    aviso.textContent = texto;
+    document.body.appendChild(aviso);
+    setTimeout(() => aviso.remove(), 4000);
   },
 
   cambiarAjuste(clave, valor) {

@@ -295,9 +295,46 @@ Orbita.almacen = {
     const categoria = this.CATEGORIAS.find((c) => c.id === datos.categoria) || this.CATEGORIAS[5];
     const bolsillo = datos.bolsillo || categoria.bolsillo;
     const b = this.bolsillos();
-    b[bolsillo] -= datos.monto;
+    const r = this.sacar(b, bolsillo, datos.monto);
     this.guardarBolsillos(b);
-    return this.agregar('gastos', Object.assign({ fecha: this.fecha() }, datos, { categoria: categoria.id, bolsillo }));
+    this.avisarFalta(r, bolsillo);
+    return this.agregar('gastos', Object.assign({ fecha: this.fecha() }, datos, { categoria: categoria.id, bolsillo, falto: r.falta }));
+  },
+
+  // Saca dinero de un bolsillo sin dejarlo en negativo: lo que falte sale de Libre.
+  // Devuelve { deLibre, falta } (falta = lo que no alcanzó ni con Libre)
+  sacar(b, bolsillo, monto) {
+    const delBolsillo = Math.min(Math.max(0, b[bolsillo]), monto);
+    b[bolsillo] -= delBolsillo;
+    let resto = monto - delBolsillo;
+    const deLibre = bolsillo === 'libre' ? 0 : Math.min(Math.max(0, b.libre), resto);
+    b.libre -= deLibre;
+    resto -= deLibre;
+    return { deLibre, falta: resto };
+  },
+
+  avisarFalta(r, bolsillo) {
+    if (!Orbita.app || !Orbita.app.avisar) return;
+    const nombre = (this.BOLSILLOS.find((x) => x.id === bolsillo) || {}).nombre || '';
+    if (r.falta > 0) Orbita.app.avisar(`No tenías apartado para esto: te faltaron ${this.dinero(r.falta)}`);
+    else if (r.deLibre > 0) Orbita.app.avisar(`${nombre} no alcanzaba: salieron ${this.dinero(r.deLibre)} de Libre`);
+  },
+
+  // Arregla bolsillos que quedaron en negativo (versión anterior): los cubre con Libre
+  arreglarNegativos() {
+    const b = this.bolsillos();
+    let cambio = false;
+    this.BOLSILLOS.forEach(({ id }) => {
+      if (id !== 'libre' && b[id] < 0) { b.libre += b[id]; b[id] = 0; cambio = true; }
+    });
+    if (b.libre < 0) { b.libre = 0; cambio = true; }
+    if (cambio) Orbita.datos.guardar('bolsillos', b);
+  },
+
+  // Borra todo lo de Finanzas (no toca Agenda, Recuerdos ni tareas)
+  reiniciarFinanzas() {
+    ['c:pagos', 'c:gastos', 'c:ingresos', 'c:metas', 'bolsillos', 'historial-dinero'].forEach((k) => Orbita.datos.borrar(k));
+    window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'finanzas' } }));
   },
 
   // % de ahorro obligatorio según cuánto llegó
@@ -500,10 +537,9 @@ Orbita.almacen = {
     const meta = this.todos('metas').find((m) => m.id === id);
     if (!meta) return;
     const b = this.bolsillos();
-    const usado = Math.min(meta.ahorrado, meta.precio);
-    b.metas -= usado;
-    b.libre -= meta.precio - usado; // si faltaba algo, sale de Libre
+    const r = this.sacar(b, 'metas', meta.precio); // si faltaba algo, sale de Libre
     this.guardarBolsillos(b);
+    this.avisarFalta(r, 'metas');
     this.agregar('gastos', { descripcion: meta.nombre, monto: meta.precio, categoria: 'compras', bolsillo: 'metas', fecha: this.fecha() });
     this.quitar('metas', id);
   },
@@ -595,3 +631,4 @@ Orbita.almacen = {
 };
 
 Orbita.almacen.migrarCuentas();
+Orbita.almacen.arreglarNegativos();
