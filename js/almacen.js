@@ -10,7 +10,7 @@ Orbita.esc = (texto) => String(texto == null ? '' : texto)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 Orbita.almacen = {
-  COLECCIONES: ['clases', 'eventos', 'tareas', 'pagos', 'gastos', 'ingresos', 'metas', 'sesiones', 'planes'],
+  COLECCIONES: ['clases', 'eventos', 'tareas', 'pagos', 'gastos', 'ingresos', 'metas', 'sesiones', 'planes', 'tareasBanco'],
 
   // Bolsillos: partes de tu dinero con un uso (el dinero real está en tu banco; tú lo mueves)
   BOLSILLOS: [
@@ -333,7 +333,7 @@ Orbita.almacen = {
 
   // Borra todo lo de Finanzas (no toca Agenda, Recuerdos ni tareas)
   reiniciarFinanzas() {
-    ['c:pagos', 'c:gastos', 'c:ingresos', 'c:metas', 'bolsillos', 'historial-dinero'].forEach((k) => Orbita.datos.borrar(k));
+    ['c:pagos', 'c:gastos', 'c:ingresos', 'c:metas', 'c:tareasBanco', 'bolsillos', 'historial-dinero'].forEach((k) => Orbita.datos.borrar(k));
     window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'finanzas' } }));
   },
 
@@ -522,14 +522,50 @@ Orbita.almacen = {
     this.todos('ingresos').forEach((ing) => (ing.banco || []).forEach((t, i) => {
       if (!t.hecho) lista.push({ ingresoId: ing.id, i, texto: t.texto, de: ing.de, fecha: ing.fecha });
     }));
+    // Tareas sueltas (ej. apartar de Libre para una deuda)
+    this.todos('tareasBanco').filter((t) => !t.hecho)
+      .forEach((t) => lista.push({ ingresoId: 'x:' + t.id, i: 0, texto: t.texto, de: t.de, fecha: t.fecha }));
     return lista;
   },
 
+  // ¿Está hecha esta tarea del banco?
+  hechoBanco(ingresoId, i) {
+    if (ingresoId.startsWith('x:')) return Boolean((this.todos('tareasBanco').find((t) => t.id === ingresoId.slice(2)) || {}).hecho);
+    return Boolean((((this.todos('ingresos').find((x) => x.id === ingresoId) || {}).banco || [])[i] || {}).hecho);
+  },
+
   marcarBanco(ingresoId, i, hecho = true) {
+    if (ingresoId.startsWith('x:')) { this.actualizar('tareasBanco', ingresoId.slice(2), { hecho }); return; }
     const ing = this.todos('ingresos').find((x) => x.id === ingresoId);
     if (!ing || !ing.banco || !ing.banco[i]) return;
     const banco = ing.banco.map((t, j) => (j === i ? Object.assign({}, t, { hecho }) : t));
     this.actualizar('ingresos', ingresoId, { banco });
+  },
+
+  /* ---------- Apartar de Libre para una deuda ---------- */
+
+  // ¿Conviene apartar algo de Libre para la próxima deuda o pago sin cubrir?
+  // Igual que en Llegó dinero: si vence en 30 días, lo que falte; si no, la parte por los meses que quedan.
+  sugerenciaDeuda() {
+    const libre = Math.max(0, this.bolsillos().libre);
+    const p = this.cobertura().find((x) => x.falta > 0);
+    if (!p || libre < 1000) return null;
+    // Lo que debería estar apartado a esta altura, menos lo que ya está
+    const meta = p.dias <= 30 ? p.monto : Math.ceil(p.monto / Math.ceil(p.dias / 30) / 1000) * 1000;
+    const monto = Math.min(libre, Math.max(0, meta - p.cubierto), p.falta);
+    if (monto < 1000) return null;
+    return { pago: p, monto, libre, maximo: Math.min(libre, p.falta) };
+  },
+
+  // Pasa dinero de Libre a Pagos y deudas, y lo deja en la lista para tu banco
+  apartarDeLibre(monto, nombre) {
+    const b = this.bolsillos();
+    monto = Math.min(monto, Math.max(0, b.libre));
+    if (monto <= 0) return;
+    b.libre -= monto;
+    b.pagos += monto;
+    this.guardarBolsillos(b);
+    this.agregar('tareasBanco', { texto: `Aparta ${this.dinero(monto)} para ${nombre}`, hecho: false, fecha: this.fecha(), de: 'De tu dinero libre' });
   },
 
   // Meta comprada: se anota el gasto, sale del bolsillo Metas y la meta se quita

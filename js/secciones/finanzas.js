@@ -272,7 +272,7 @@ Orbita.secciones = Orbita.secciones || {};
         : A.pendientesBanco();
       const pintar = () => {
         const ul = hoja.querySelector('#lista-banco');
-        const estado = (t) => Boolean(((A.todos('ingresos').find((x) => x.id === t.ingresoId) || {}).banco || [])[t.i]?.hecho);
+        const estado = (t) => A.hechoBanco(t.ingresoId, t.i);
         ul.innerHTML = tareas.length ? tareas.map((t) => `<li><button type="button" class="banco__item" data-ing="${t.ingresoId}" data-i="${t.i}" aria-pressed="${estado(t)}">
           <span class="banco__check" aria-hidden="true">${estado(t) ? '✓' : ''}</span>
           <span>${esc(t.texto)}${!ingresoId && t.de ? `<small>De ${esc(t.de)} · ${A.fechaCorta(t.fecha)}</small>` : ''}</span>
@@ -322,6 +322,54 @@ Orbita.secciones = Orbita.secciones || {};
   // Qué periodo mira la tarjeta de gastos
   const estado = { periodo: 'hoy' };
 
+  // 💡 Tienes dinero libre y una deuda sin cubrir
+  function sugerenciaHtml() {
+    const s = A.sugerenciaDeuda();
+    if (!s) return '';
+    return `<div class="fin-idea">
+      <span>💡 Tienes <strong>${A.dinero(s.libre)}</strong> libres: aparta <strong>${A.dinero(s.monto)}</strong> para ${esc(s.pago.nombre)}.</span>
+      <button class="boton boton--principal boton--pastilla" type="button" data-apartar>Apartar</button>
+    </div>`;
+  }
+
+  // Ventana para apartar de Libre (después de agregar una deuda, o desde una sugerencia)
+  function ofrecerApartar() {
+    const s = A.sugerenciaDeuda();
+    if (!s) return;
+    let monto = s.monto;
+    const paso = s.maximo >= 500000 ? 10000 : 5000;
+    const cuando = s.pago.dias <= 30 ? `vence ${A.cuando(s.pago.fecha)}, así que lo que falta` : `vence ${A.cuando(s.pago.fecha)}, así que la parte de este mes`;
+    Orbita.app.abrirHoja('¿Apartar para esta deuda?', () => `
+      <p style="margin: 0">Tienes <strong>${A.dinero(s.libre)}</strong> libres. Para <strong>${esc(s.pago.nombre)}</strong> faltan ${A.dinero(s.pago.falta)}.</p>
+      <p class="nota" style="margin: 0">Te sugiero ${A.dinero(s.monto)}: ${cuando}.</p>
+      <div class="reparto__control" style="justify-content: center; gap: 14px">
+        <button class="boton boton--redondo" type="button" data-cambio="-1" aria-label="Menos">−</button>
+        <strong class="reparto__monto apartar__monto" id="monto-apartar" aria-live="polite">${A.dinero(monto)}</strong>
+        <button class="boton boton--redondo" type="button" data-cambio="1" aria-label="Más">+</button>
+      </div>
+      <button class="boton boton--principal" type="button" data-si>Apartar</button>
+      <button class="boton" type="button" data-no>Ahora no</button>`,
+    (hoja) => {
+      const pintar = () => {
+        hoja.querySelector('#monto-apartar').textContent = A.dinero(monto);
+        hoja.querySelector('[data-cambio="-1"]').disabled = monto <= 0;
+        hoja.querySelector('[data-cambio="1"]').disabled = monto >= s.maximo;
+      };
+      hoja.querySelectorAll('[data-cambio]').forEach((b) => b.addEventListener('click', () => {
+        monto = Math.max(0, Math.min(s.maximo, monto + paso * Number(b.dataset.cambio)));
+        pintar();
+      }));
+      pintar();
+      hoja.querySelector('[data-no]').addEventListener('click', () => Orbita.app.cerrarHoja());
+      hoja.querySelector('[data-si]').addEventListener('click', () => {
+        Orbita.app.cerrarHoja();
+        if (!monto) return;
+        A.apartarDeLibre(monto, s.pago.nombre);
+        Orbita.app.avisar(`Apartado ${A.dinero(monto)} para ${s.pago.nombre}. Hazlo en tu banco.`);
+      });
+    });
+  }
+
   // Tarjeta fija: pagos y deudas
   function tarjetaDeudas() {
     const d = A.estadoDeudas();
@@ -347,6 +395,7 @@ Orbita.secciones = Orbita.secciones || {};
       </div>
       <div class="fin-barra" role="img" aria-label="${Math.round((d.apartado / d.total) * 100)} % apartado"><i style="width: ${(d.apartado / d.total) * 100}%"></i></div>
       ${aviso}
+      ${sugerenciaHtml()}
       <ul class="fin-lista">
         ${d.lista.slice(0, 4).map((p) => `<li><button type="button" data-editar-pago="${p.id}">
           <span class="fin-chip ${p.tipo === 'deuda' ? 'fin-chip--deuda' : ''}">${p.tipo === 'deuda' ? 'Deuda' : 'Pago'}</span>
@@ -422,6 +471,7 @@ Orbita.secciones = Orbita.secciones || {};
       zona.innerHTML = arriba();
       conectarArriba();
     }));
+    zona.querySelectorAll('[data-apartar]').forEach((b) => b.addEventListener('click', ofrecerApartar));
     zona.querySelectorAll('[data-nuevo-pago]').forEach((b) => b.addEventListener('click', () => Orbita.formularios.abrir('pago')));
     zona.querySelectorAll('[data-editar-pago]').forEach((b) => b.addEventListener('click', () => {
       Orbita.formularios.abrir('pago', null, A.todos('pagos').find((p) => p.id === b.dataset.editarPago));
@@ -440,7 +490,7 @@ Orbita.secciones = Orbita.secciones || {};
   });
 
   // Para abrir "Llegó dinero" desde otras secciones (ej. Mi día)
-  Orbita.finanzas = { llegoDinero };
+  Orbita.finanzas = { llegoDinero, ofrecerApartar };
 
   Orbita.secciones.finanzas = {
     nombre: 'Finanzas',

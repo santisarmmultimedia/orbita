@@ -180,6 +180,8 @@ Orbita.formularios = {
         else if (tipo === 'gasto') nuevo = Orbita.almacen.registrarGasto(datos); // le resta a su bolsillo
         else if (tipo === 'meta') nuevo = Orbita.almacen.agregar('metas', Object.assign(datos, { ahorrado: 0 }));
         else nuevo = Orbita.almacen.agregar(def.coleccion, datos);
+        // Una deuda o pago nuevo: si tienes dinero libre, te ofrece apartar
+        if (tipo === 'pago' && !existente && Orbita.finanzas) setTimeout(() => Orbita.finanzas.ofrecerApartar(), 60);
         if (alGuardar) alGuardar(nuevo);
       });
     });

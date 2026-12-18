@@ -194,6 +194,8 @@ Orbita.secciones = Orbita.secciones || {};
   // Sugerencias con reglas simples (en la Fase 5 las hace la IA)
   function sugerencias() {
     const ideas = [];
+    const deuda = A.sugerenciaDeuda();
+    if (deuda) ideas.push([`Aparta ${A.dinero(deuda.monto)} para ${esc(deuda.pago.nombre)}`, `Tienes ${A.dinero(deuda.libre)} libres`]);
     const prox = A.proximos(1)[0];
     const pend = A.tareasPendientes();
     if (prox && prox.dentro === 0 && !prox.enCurso) {
@@ -217,7 +219,8 @@ Orbita.secciones = Orbita.secciones || {};
       etiqueta: 'Sugerencias de hoy',
       valor: ideas[0][0],
       sub: ideas[0][1],
-      lista: ideas.slice(1).map((x) => [x[0], ''])
+      lista: ideas.slice(1).map((x) => [x[0], '']),
+      acciones: deuda ? [{ texto: 'Apartar', hacer: 'apartar' }] : []
     };
   }
 
@@ -251,6 +254,7 @@ Orbita.secciones = Orbita.secciones || {};
     if (que === 'nuevo') Orbita.formularios.abrir(dato);
     else if (que === 'fotos') Orbita.recuerdos.agregarFotos();
     else if (que === 'llego') Orbita.finanzas.llegoDinero();
+    else if (que === 'apartar') Orbita.finanzas.ofrecerApartar();
     else if (que === 'pagado') A.marcarPagado(dato);
     else if (que === 'hecha') A.marcarHecha(dato);
     else if (que === 'crono') {
