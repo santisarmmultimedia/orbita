@@ -1,0 +1,63 @@
+/* Órbita · service-worker.js
+   Guarda los archivos de la app en el celular para que abra sin internet.
+   IMPORTANTE: cada vez que cambies un archivo, sube el número de VERSION
+   para que el iPhone descargue la versión nueva. */
+
+const VERSION = 'orbita-v7';
+
+const ARCHIVOS = [
+  './',
+  'index.html',
+  'manifest.json',
+  'css/colores.css',
+  'css/base.css',
+  'css/componentes.css',
+  'js/datos.js',
+  'js/ajustes.js',
+  'js/almacen.js',
+  'js/fotos.js',
+  'js/formularios.js',
+  'js/graficas.js',
+  'js/bloques.js',
+  'js/secciones/mi-dia.js',
+  'js/secciones/agenda.js',
+  'js/secciones/finanzas.js',
+  'js/secciones/musica.js',
+  'js/secciones/recuerdos.js',
+  'js/app.js',
+  'iconos/icono-180.png',
+  'iconos/icono-192.png',
+  'iconos/icono-512.png'
+];
+
+// Al instalar: guardar todos los archivos
+self.addEventListener('install', (evento) => {
+  evento.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(ARCHIVOS)));
+  self.skipWaiting();
+});
+
+// Al activar: borrar versiones viejas
+self.addEventListener('activate', (evento) => {
+  evento.waitUntil(
+    caches.keys().then((nombres) =>
+      Promise.all(nombres.filter((n) => n !== VERSION).map((n) => caches.delete(n)))
+    )
+  );
+  self.clients.claim();
+});
+
+// Al pedir un archivo: primero internet (para tener lo más nuevo); si no hay, lo guardado
+self.addEventListener('fetch', (evento) => {
+  if (evento.request.method !== 'GET') return;
+  evento.respondWith(
+    fetch(evento.request)
+      .then((respuesta) => {
+        const copia = respuesta.clone();
+        if (respuesta.ok && evento.request.url.startsWith(self.location.origin)) {
+          caches.open(VERSION).then((cache) => cache.put(evento.request, copia));
+        }
+        return respuesta;
+      })
+      .catch(() => caches.match(evento.request).then((guardado) => guardado || caches.match('index.html')))
+  );
+});

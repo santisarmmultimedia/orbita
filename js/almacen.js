@@ -1,0 +1,462 @@
+/* Órbita · almacen.js
+   Un solo lugar para tus datos: clases, eventos, tareas, cuentas, pagos, gastos y cronómetro.
+   Mi día, Agenda y Finanzas leen y escriben aquí. Todo se guarda en el celular. */
+
+window.Orbita = window.Orbita || {};
+
+// Evita que un texto escrito por ti rompa la página (por ejemplo si tiene < o >)
+Orbita.esc = (texto) => String(texto == null ? '' : texto)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+Orbita.almacen = {
+  COLECCIONES: ['clases', 'eventos', 'tareas', 'cuentas', 'pagos', 'gastos', 'ingresos', 'metas', 'sesiones', 'planes'],
+
+  // Bolsillos: partes de tu dinero con un uso (el dinero sigue en tus cuentas)
+  BOLSILLOS: [
+    { id: 'ahorro', nombre: 'Ahorro' },
+    { id: 'pagos', nombre: 'Pagos' },
+    { id: 'transporte', nombre: 'Transporte' },
+    { id: 'salidas', nombre: 'Salidas' },
+    { id: 'metas', nombre: 'Metas' },
+    { id: 'libre', nombre: 'Libre' }
+  ],
+  // Categorías de gasto y de qué bolsillo se descuentan
+  CATEGORIAS: [
+    { id: 'comida', nombre: 'Comida', bolsillo: 'libre' },
+    { id: 'transporte', nombre: 'Transporte', bolsillo: 'transporte' },
+    { id: 'salidas', nombre: 'Salidas', bolsillo: 'salidas' },
+    { id: 'pagos', nombre: 'Pagos', bolsillo: 'pagos' },
+    { id: 'compras', nombre: 'Compras', bolsillo: 'libre' },
+    { id: 'otro', nombre: 'Otro', bolsillo: 'libre' }
+  ],
+  DIAS_CORTOS: ['D', 'L', 'M', 'M', 'J', 'V', 'S'],
+  DIAS: ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'],
+
+  /* ---------- Leer y guardar ---------- */
+
+  todos(coleccion) {
+    return Orbita.datos.leer('c:' + coleccion, []);
+  },
+
+  guardarTodos(coleccion, lista) {
+    Orbita.datos.guardar('c:' + coleccion, lista);
+    if (coleccion === 'cuentas') this.anotarTotal();
+    // Avisa a la pantalla para que se vuelva a dibujar
+    window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion } }));
+  },
+
+  agregar(coleccion, objeto) {
+    const nuevo = Object.assign({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }, objeto);
+    this.guardarTodos(coleccion, this.todos(coleccion).concat(nuevo));
+    return nuevo;
+  },
+
+  actualizar(coleccion, id, cambios) {
+    this.guardarTodos(coleccion, this.todos(coleccion).map((x) => (x.id === id ? Object.assign({}, x, cambios) : x)));
+  },
+
+  quitar(coleccion, id) {
+    this.guardarTodos(coleccion, this.todos(coleccion).filter((x) => x.id !== id));
+  },
+
+  /* ---------- Fechas y formatos ---------- */
+
+  // 'AAAA-MM-DD' en la hora de tu celular
+  fecha(d = new Date()) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  },
+
+  aFecha(texto, hora = '00:00') {
+    const [a, m, d] = texto.split('-').map(Number);
+    const [h, min] = hora.split(':').map(Number);
+    return new Date(a, m - 1, d, h, min);
+  },
+
+  diasEntre(desde, hasta) {
+    return Math.round((this.aFecha(hasta) - this.aFecha(desde)) / 86400000);
+  },
+
+  // Los últimos 7 días (del más viejo a hoy)
+  semana() {
+    const dias = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      dias.push({ fecha: this.fecha(d), letra: this.DIAS_CORTOS[d.getDay()] });
+    }
+    return dias;
+  },
+
+  // '14:30' → '2:30 p. m.'  ·  '14:00' → '2 p. m.'
+  hora(texto) {
+    if (!texto) return '';
+    const [h, m] = texto.split(':').map(Number);
+    const h12 = h % 12 || 12;
+    return `${h12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'a. m.' : 'p. m.'}`;
+  },
+
+  // '2026-12-20' → '20 dic'
+  fechaCorta(texto) {
+    return this.aFecha(texto).toLocaleDateString('es-CO', { day: 'numeric', month: 'short' }).replace('.', '');
+  },
+
+  // Cuándo es, en palabras: hoy, mañana, en 3 días, hace 2 días
+  cuando(texto) {
+    const dias = this.diasEntre(this.fecha(), texto);
+    if (dias === 0) return 'hoy';
+    if (dias === 1) return 'mañana';
+    if (dias === -1) return 'ayer';
+    return dias > 0 ? `en ${dias} días` : `hace ${-dias} días`;
+  },
+
+  dinero(n) {
+    return '$ ' + Math.round(n).toLocaleString('es-CO');
+  },
+
+  dineroCorto(n) {
+    const a = Math.abs(n);
+    if (a >= 1e6) return '$ ' + (n / 1e6).toFixed(2).replace(/\.?0+$/, '').replace('.', ',') + ' M';
+    if (a >= 1e4) return '$ ' + Math.round(n / 1000) + ' mil';
+    return this.dinero(n);
+  },
+
+  minutos(n) {
+    n = Math.round(n);
+    if (n < 60) return `${n} min`;
+    const h = Math.floor(n / 60), m = n % 60;
+    return m ? `${h} h ${m} min` : `${h} h`;
+  },
+
+  /* ---------- Agenda ---------- */
+
+  // Clases, eventos y tareas planeadas de un día, ordenados por hora
+  delDia(fechaTexto) {
+    const dia = this.aFecha(fechaTexto).getDay();
+    const clases = this.todos('clases')
+      .filter((c) => (c.dias || []).includes(dia))
+      .map((c) => ({ tipo: 'clase', coleccion: 'clases', id: c.id, titulo: c.nombre, inicio: c.inicio, fin: c.fin, lugar: c.aula, fecha: fechaTexto }));
+    const eventos = this.todos('eventos')
+      .filter((e) => e.fecha === fechaTexto)
+      .map((e) => ({ tipo: e.tipo || 'otro', coleccion: 'eventos', id: e.id, titulo: e.titulo, inicio: e.hora || '', fin: e.hora ? this.sumarMinutos(e.hora, 60) : '', fecha: fechaTexto }));
+    const tareas = this.todos('tareas');
+    const planes = this.todos('planes')
+      .filter((p) => p.fecha === fechaTexto)
+      .map((p) => ({ p, t: tareas.find((t) => t.id === p.tareaId) }))
+      .filter(({ t }) => t)
+      .map(({ p, t }) => ({ tipo: 'tarea', coleccion: 'planes', id: p.id, tareaId: t.id, hecha: t.hecha, titulo: t.titulo, inicio: p.inicio, fin: p.fin, fecha: fechaTexto }));
+    return clases.concat(eventos, planes).sort((a, b) => (a.inicio || '99').localeCompare(b.inicio || '99'));
+  },
+
+  // '14:30' + 90 → '16:00'
+  sumarMinutos(hora, minutos) {
+    const [h, m] = hora.split(':').map(Number);
+    const t = Math.min(23 * 60 + 59, h * 60 + m + minutos);
+    return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+  },
+
+  aMinutos(hora) {
+    const [h, m] = hora.split(':').map(Number);
+    return h * 60 + m;
+  },
+
+  // Huecos libres de un día entre 7 a. m. y 10 p. m. (hoy: desde ahora). [{ inicio, fin, minutos }]
+  libres(fechaTexto, minimo = 30) {
+    const DIA_INICIO = 7 * 60, DIA_FIN = 22 * 60;
+    let desde = DIA_INICIO;
+    if (fechaTexto === this.fecha()) {
+      const ahora = new Date();
+      desde = Math.max(desde, Math.ceil((ahora.getHours() * 60 + ahora.getMinutes()) / 15) * 15);
+    }
+    if (fechaTexto < this.fecha()) return [];
+    const ocupado = this.delDia(fechaTexto).filter((x) => x.inicio && x.fin)
+      .map((x) => [this.aMinutos(x.inicio), this.aMinutos(x.fin)]).sort((a, b) => a[0] - b[0]);
+    const huecos = [];
+    let cursor = desde;
+    ocupado.forEach(([i, f]) => {
+      if (i - cursor >= minimo && cursor < DIA_FIN) huecos.push([cursor, Math.min(i, DIA_FIN)]);
+      cursor = Math.max(cursor, f);
+    });
+    if (DIA_FIN - cursor >= minimo) huecos.push([cursor, DIA_FIN]);
+    const texto = (n) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
+    return huecos.filter(([i, f]) => f - i >= minimo).map(([i, f]) => ({ inicio: texto(i), fin: texto(f), minutos: f - i }));
+  },
+
+  // Cuánto tardas de verdad comparado con lo que calculas (1 = justo, 1.5 = te demoras más)
+  factorTiempo() {
+    const sesiones = this.todos('sesiones');
+    let estimado = 0, real = 0, cuantas = 0;
+    this.todos('tareas').filter((t) => t.hecha && t.duracion).forEach((t) => {
+      const minutos = sesiones.filter((s) => s.tareaId === t.id).reduce((a, s) => a + (s.fin - s.inicio) / 60000, 0);
+      if (minutos > 0) { estimado += t.duracion; real += minutos; cuantas++; }
+    });
+    return { factor: cuantas ? Math.max(0.5, Math.min(3, real / estimado)) : 1, cuantas };
+  },
+
+  // Propone huecos para hacer una tarea antes de su fecha (o en los próximos 7 días)
+  sugerirHuecos(tarea, cuantos = 3) {
+    const minutos = Math.round(((tarea.duracion || 60) * this.factorTiempo().factor) / 15) * 15;
+    const ideas = [];
+    for (let i = 0; i <= 14 && ideas.length < cuantos; i++) {
+      const d = new Date();
+      d.setDate(d.getDate() + i);
+      const fecha = this.fecha(d);
+      if (tarea.fecha && fecha > tarea.fecha) break;
+      const hueco = this.libres(fecha, minutos)[0];
+      if (hueco) ideas.push({ fecha, inicio: hueco.inicio, fin: this.sumarMinutos(hueco.inicio, minutos), minutos });
+      if (!tarea.fecha && i >= 7) break;
+    }
+    return ideas;
+  },
+
+  // Lo que viene desde ahora (clases y eventos), hasta 7 días adelante
+  proximos(cuantos = 3) {
+    const ahora = new Date();
+    const lista = [];
+    for (let i = 0; i <= 7 && lista.length < cuantos; i++) {
+      const d = new Date();
+      d.setDate(d.getDate() + i);
+      this.delDia(this.fecha(d)).forEach((x) => {
+        const empieza = this.aFecha(x.fecha, x.inicio || '23:59');
+        const termina = x.fin ? this.aFecha(x.fecha, x.fin) : empieza;
+        if (termina >= ahora) lista.push(Object.assign({ empieza, termina, dentro: i, enCurso: empieza <= ahora }, x));
+      });
+    }
+    return lista.slice(0, cuantos);
+  },
+
+  /* ---------- Finanzas ---------- */
+
+  totalCuentas() {
+    return this.todos('cuentas').reduce((a, c) => a + (Number(c.saldo) || 0), 0);
+  },
+
+  // Guarda el total de cada día para la gráfica de "Dinero total"
+  anotarTotal() {
+    const historial = Orbita.datos.leer('historial-dinero', {});
+    historial[this.fecha()] = this.totalCuentas();
+    Orbita.datos.guardar('historial-dinero', historial);
+  },
+
+  totalesSemana() {
+    const historial = Orbita.datos.leer('historial-dinero', {});
+    const fechas = Object.keys(historial).sort();
+    return this.semana().map(({ fecha }) => {
+      const antes = fechas.filter((f) => f <= fecha);
+      return antes.length ? historial[antes[antes.length - 1]] : 0;
+    });
+  },
+
+  pagosPendientes() {
+    return this.todos('pagos').slice().sort((a, b) => a.fecha.localeCompare(b.fecha));
+  },
+
+  // "Ya pagué": si es mensual pasa al otro mes; si no, se quita. Queda anotado como gasto.
+  marcarPagado(id) {
+    const pago = this.todos('pagos').find((p) => p.id === id);
+    if (!pago) return;
+    this.registrarGasto({ descripcion: pago.nombre, monto: pago.monto, categoria: 'pagos', fecha: this.fecha(), deUnPago: true });
+    if (pago.mensual) {
+      const d = this.aFecha(pago.fecha);
+      d.setMonth(d.getMonth() + 1);
+      this.actualizar('pagos', id, { fecha: this.fecha(d) });
+    } else {
+      this.quitar('pagos', id);
+    }
+  },
+
+  /* ---------- Bolsillos, gastos e ingresos ---------- */
+
+  bolsillos() {
+    const guardado = Orbita.datos.leer('bolsillos', {});
+    const b = {};
+    this.BOLSILLOS.forEach((x) => { b[x.id] = Number(guardado[x.id]) || 0; });
+    return b;
+  },
+
+  guardarBolsillos(b) {
+    Orbita.datos.guardar('bolsillos', b);
+  },
+
+  // Plata en tus cuentas que todavía no está en ningún bolsillo (la que tenías antes)
+  sinRepartir() {
+    const b = this.bolsillos();
+    return this.totalCuentas() - Object.values(b).reduce((a, n) => a + n, 0);
+  },
+
+  // Un gasto: le resta a su cuenta (si elegiste una) y a su bolsillo
+  registrarGasto(datos) {
+    const categoria = this.CATEGORIAS.find((c) => c.id === datos.categoria) || this.CATEGORIAS[5];
+    const bolsillo = datos.bolsillo || categoria.bolsillo;
+    const b = this.bolsillos();
+    b[bolsillo] -= datos.monto;
+    this.guardarBolsillos(b);
+    if (datos.cuentaId) {
+      const cuenta = this.todos('cuentas').find((x) => x.id === datos.cuentaId);
+      if (cuenta) this.actualizar('cuentas', cuenta.id, { saldo: cuenta.saldo - datos.monto });
+    }
+    return this.agregar('gastos', Object.assign({ fecha: this.fecha() }, datos, { categoria: categoria.id, bolsillo }));
+  },
+
+  // % de ahorro obligatorio según cuánto llegó
+  porcentajeAhorro(monto) {
+    return monto < 300000 ? 0.10 : monto <= 1000000 ? 0.15 : 0.20;
+  },
+
+  // Lo que gastaste en una categoría en los últimos 30 días
+  gastado30(categoria) {
+    const d = new Date();
+    d.setDate(d.getDate() - 30);
+    const desde = this.fecha(d);
+    return this.todos('gastos').filter((g) => g.categoria === categoria && g.fecha >= desde).reduce((a, g) => a + g.monto, 0);
+  },
+
+  // Propone cómo repartir lo que llegó. Devuelve [{ id, nombre, monto, minimo, porque }]
+  analizar(monto) {
+    const mil = (n) => Math.max(0, Math.round(n / 1000) * 1000);
+    const b = this.bolsillos();
+    const pct = this.porcentajeAhorro(monto);
+    const partes = [];
+    let resto = monto;
+    const poner = (id, cantidad, porque, minimo = 0) => {
+      cantidad = Math.min(mil(cantidad), resto);
+      resto -= cantidad;
+      partes.push({ id, nombre: this.BOLSILLOS.find((x) => x.id === id).nombre, monto: cantidad, minimo, porque });
+    };
+
+    const ahorro = Math.min(monto, Math.ceil((monto * pct) / 1000) * 1000);
+    poner('ahorro', ahorro, `Obligatorio: ${Math.round(pct * 100)} % porque llegaron ${monto < 300000 ? 'menos de $ 300.000' : monto <= 1000000 ? 'entre $ 300.000 y $ 1.000.000' : 'más de $ 1.000.000'}`, Math.min(monto, ahorro));
+    const base = resto;
+
+    const pagos = this.pagosPendientes().filter((p) => this.diasEntre(this.fecha(), p.fecha) <= 30);
+    const faltaPagos = pagos.reduce((a, p) => a + p.monto, 0) - Math.max(0, b.pagos);
+    poner('pagos', Math.min(Math.max(0, faltaPagos), base * 0.6),
+      pagos.length ? `Para ${pagos.slice(0, 2).map((p) => p.nombre).join(' y ')}${pagos.length > 2 ? ' y más' : ''}${faltaPagos <= 0 ? ' (ya está cubierto)' : ''}` : 'No tienes pagos este mes');
+
+    [['transporte', 0.15, 0.35], ['salidas', 0.15, 0.3]].forEach(([id, inicial, tope]) => {
+      const usual = this.gastado30(id);
+      const cantidad = usual > 0 ? Math.min(Math.max(0, usual - Math.max(0, b[id])), base * tope) : base * inicial;
+      poner(id, cantidad, usual > 0 ? `Sueles gastar ${this.dinero(usual)} al mes` : `${Math.round(inicial * 100)} % mientras aprendo tus gastos`);
+    });
+
+    const metas = this.todos('metas');
+    if (metas.length) poner('metas', base * 0.1, `10 % para ${metas.length === 1 ? metas[0].nombre : metas.length + ' metas'}`);
+
+    partes.push({ id: 'libre', nombre: 'Libre', monto: resto, minimo: 0, porque: 'Lo que sobra, para lo que quieras' });
+    return partes;
+  },
+
+  // Guarda lo que llegó: suma a la cuenta, llena los bolsillos y reparte lo de metas
+  registrarIngreso(datos, partes) {
+    const b = this.bolsillos();
+    const reparto = {};
+    partes.forEach((p) => { b[p.id] += p.monto; reparto[p.id] = p.monto; });
+    this.guardarBolsillos(b);
+    if (reparto.metas) {
+      const pendientes = this.todos('metas').filter((m) => m.ahorrado < m.precio);
+      const lista = pendientes.length ? pendientes : this.todos('metas');
+      const cada = reparto.metas / lista.length;
+      this.guardarTodos('metas', this.todos('metas').map((m) => (lista.some((x) => x.id === m.id) ? Object.assign({}, m, { ahorrado: m.ahorrado + cada }) : m)));
+    }
+    const cuenta = this.todos('cuentas').find((x) => x.id === datos.cuentaId);
+    if (cuenta) this.actualizar('cuentas', cuenta.id, { saldo: cuenta.saldo + datos.monto });
+    return this.agregar('ingresos', Object.assign({ fecha: this.fecha() }, datos, { reparto }));
+  },
+
+  // Meta comprada: se anota el gasto, sale del bolsillo Metas y la meta se quita
+  comprarMeta(id) {
+    const meta = this.todos('metas').find((m) => m.id === id);
+    if (!meta) return;
+    const b = this.bolsillos();
+    const usado = Math.min(meta.ahorrado, meta.precio);
+    b.metas -= usado;
+    b.libre -= meta.precio - usado; // si faltaba algo, sale de Libre
+    this.guardarBolsillos(b);
+    this.agregar('gastos', { descripcion: meta.nombre, monto: meta.precio, categoria: 'compras', bolsillo: 'metas', fecha: this.fecha() });
+    this.quitar('metas', id);
+  },
+
+  delMes(coleccion) {
+    const mes = this.fecha().slice(0, 7);
+    return this.todos(coleccion).filter((x) => x.fecha && x.fecha.slice(0, 7) === mes);
+  },
+
+  gastosDe(fechaTexto) {
+    return this.todos('gastos').filter((g) => g.fecha === fechaTexto);
+  },
+
+  gastosSemana() {
+    return this.semana().map(({ fecha }) => this.gastosDe(fecha).reduce((a, g) => a + g.monto, 0));
+  },
+
+  /* ---------- Tareas ---------- */
+
+  tareasPendientes() {
+    return this.todos('tareas').filter((t) => !t.hecha)
+      .sort((a, b) => (a.fecha || '9999').localeCompare(b.fecha || '9999'));
+  },
+
+  marcarHecha(id) {
+    this.actualizar('tareas', id, { hecha: true, hechaEn: this.fecha() });
+  },
+
+  /* ---------- Cronómetro ---------- */
+  // Guarda la HORA en que empezaste, no un contador: así sigue contando con la app cerrada.
+
+  crono() {
+    return Orbita.datos.leer('cronometro', { actividad: null, inicio: null });
+  },
+
+  elegirActividad(actividad) {
+    const c = this.crono();
+    c.actividad = actividad;
+    Orbita.datos.guardar('cronometro', c);
+    window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'cronometro' } }));
+  },
+
+  iniciar() {
+    const c = this.crono();
+    if (c.inicio || !c.actividad) return;
+    c.inicio = Date.now();
+    Orbita.datos.guardar('cronometro', c);
+    window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'cronometro' } }));
+  },
+
+  parar() {
+    const c = this.crono();
+    if (!c.inicio) return;
+    const sesion = { nombre: c.actividad.nombre, tareaId: c.actividad.tareaId || null, inicio: c.inicio, fin: Date.now(), fecha: this.fecha(new Date(c.inicio)) };
+    c.inicio = null;
+    Orbita.datos.guardar('cronometro', c);
+    if (sesion.fin - sesion.inicio >= 30000) this.agregar('sesiones', sesion); // menos de 30 s no cuenta
+    else window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'cronometro' } }));
+  },
+
+  // Minutos de cada sesión (la que está corriendo también cuenta)
+  sesionesConActual() {
+    const lista = this.todos('sesiones').slice();
+    const c = this.crono();
+    if (c.inicio) lista.push({ nombre: c.actividad.nombre, inicio: c.inicio, fin: Date.now(), fecha: this.fecha(new Date(c.inicio)) });
+    return lista;
+  },
+
+  minutosSemana() {
+    const sesiones = this.sesionesConActual();
+    return this.semana().map(({ fecha }) => sesiones.filter((s) => s.fecha === fecha).reduce((a, s) => a + (s.fin - s.inicio) / 60000, 0));
+  },
+
+  // En qué se te fue el tiempo esta semana: [['Trabajo 3D', 90], ...]
+  minutosPorActividad() {
+    const desde = this.semana()[0].fecha;
+    const suma = {};
+    this.sesionesConActual().filter((s) => s.fecha >= desde).forEach((s) => {
+      suma[s.nombre] = (suma[s.nombre] || 0) + (s.fin - s.inicio) / 60000;
+    });
+    return Object.entries(suma).sort((a, b) => b[1] - a[1]);
+  },
+
+  reloj(inicio) {
+    const s = Math.max(0, Math.floor((Date.now() - inicio) / 1000));
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), seg = s % 60;
+    return `${h}:${String(m).padStart(2, '0')}:${String(seg).padStart(2, '0')}`;
+  }
+};

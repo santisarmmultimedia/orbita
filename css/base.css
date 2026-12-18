@@ -1,0 +1,82 @@
+/* Órbita · base.css
+   Letra, espacios, esquinas y reglas generales (manual de estilo). */
+
+:root {
+  /* Letra: una sola, Plus Jakarta Sans */
+  --letra: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+
+  /* Espacios */
+  --espacio-1: 4px;
+  --espacio-2: 8px;
+  --espacio-3: 12px;
+  --espacio-4: 16px;
+  --espacio-5: 20px;
+  --espacio-6: 24px;
+
+  /* Esquinas */
+  --radio-pequeno: 10px;
+  --radio-boton: 16px;
+  --radio-tarjeta: 24px;
+  --radio-hoja: 28px;
+  --radio-pastilla: 999px;
+
+  /* Tamaño de letra elegido en Ajustes (1 = normal) */
+  --escala: 1;
+}
+
+* { box-sizing: border-box; }
+
+html {
+  font-size: calc(16px * var(--escala));
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family: var(--letra);
+  font-size: 0.875rem;          /* estilo "texto": 14px */
+  line-height: 1.45;
+  background: var(--fondo);
+  color: var(--texto);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Estrellitas suaves solo en modo oscuro */
+[data-modo="oscuro"] body {
+  background-image:
+    radial-gradient(1px 1px at 40px 60px, #ffffff66, transparent),
+    radial-gradient(1px 1px at 180px 140px, #ffffff4d, transparent),
+    radial-gradient(1.5px 1.5px at 300px 40px, #ffffff80, transparent),
+    radial-gradient(1px 1px at 90px 260px, #ffffff40, transparent);
+  background-size: 360px 380px;
+  background-attachment: fixed;
+}
+
+/* Estilos de texto del manual */
+.numero-gigante { font-size: 4rem; line-height: 1; font-weight: 800; }
+.numero-grande  { font-size: 2.75rem; line-height: 1.05; font-weight: 800; }
+.titulo-pantalla{ font-size: 1.875rem; line-height: 1.2; font-weight: 800; margin: 0; }
+.titulo-tarjeta { font-size: 1.375rem; line-height: 1.2; font-weight: 800; }
+.texto-destacado{ font-size: 0.9375rem; font-weight: 700; }
+.nota           { font-size: 0.75rem; font-weight: 500; color: var(--texto-suave); }
+.etiqueta       { font-size: 0.6875rem; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }
+
+/* Números del cronómetro y dinero sin saltos */
+.numeros { font-variant-numeric: tabular-nums; }
+
+/* Accesibilidad */
+:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+.solo-lector {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* Reducir animaciones: la del celular o la de Ajustes */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+[data-animaciones="reducidas"] *, [data-animaciones="reducidas"] *::before, [data-animaciones="reducidas"] *::after {
+  animation: none !important; transition: none !important;
+}

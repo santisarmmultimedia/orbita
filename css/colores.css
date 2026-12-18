@@ -1,0 +1,278 @@
+/* Órbita · colores.css
+   Las 5 paletas del manual de estilo, cada una en modo oscuro y claro.
+   La app pone en <html> data-paleta="medianoche|bosque|coral|lavanda|mono" y data-modo="oscuro|claro". */
+
+:root,
+[data-paleta="medianoche"][data-modo="oscuro"] {
+  --fondo: #0D1117;
+  --superficie: #FFFFFF0B;
+  --hoja: #161B26;
+  --barra: #131924F2;
+  --borde: #FFFFFF17;
+  --texto: #F3F5F9;
+  --texto-suave: #9BA3B4;
+  --riel: #FFFFFF14;
+  --acento: #6EA1FF;
+  --sobre-acento: #0D1117;
+  --sobre-relleno: #F3F5F9;
+  --sobre-solido: #0D1117;
+  --agenda: #5B8DEF;
+  --agenda-relleno: #5B8DEF29;
+  --agenda-tinta: #5B8DEF;
+  --finanzas: #3CCFAE;
+  --finanzas-relleno: #3CCFAE29;
+  --finanzas-tinta: #3CCFAE;
+  --musica: #9D8CF8;
+  --musica-relleno: #9D8CF829;
+  --musica-tinta: #9D8CF8;
+  --recuerdos: #F2B655;
+  --recuerdos-relleno: #F2B65529;
+  --recuerdos-tinta: #F2B655;
+}
+
+[data-paleta="medianoche"][data-modo="claro"] {
+  --fondo: #F5F7FA;
+  --superficie: #FFFFFF;
+  --hoja: #F5F7FA;
+  --barra: #FFFFFFF2;
+  --borde: #E4E7EC;
+  --texto: #111827;
+  --texto-suave: #5B6474;
+  --riel: #ECEFF3;
+  --acento: #2F6FE4;
+  --sobre-acento: #FFFFFF;
+  --sobre-relleno: #111827;
+  --sobre-solido: #111827;
+  --agenda: #5B8DEF;
+  --agenda-relleno: #DCE7FD;
+  --agenda-tinta: #1F55C4;
+  --finanzas: #3CCFAE;
+  --finanzas-relleno: #D3F4EC;
+  --finanzas-tinta: #0F7A62;
+  --musica: #9D8CF8;
+  --musica-relleno: #E8E4FE;
+  --musica-tinta: #5B45D6;
+  --recuerdos: #F2B655;
+  --recuerdos-relleno: #FCEFD5;
+  --recuerdos-tinta: #946410;
+}
+
+[data-paleta="bosque"][data-modo="oscuro"] {
+  --fondo: #0E1411;
+  --superficie: #FFFFFF0B;
+  --hoja: #17201B;
+  --barra: #131B17F2;
+  --borde: #FFFFFF17;
+  --texto: #F3F5F9;
+  --texto-suave: #9BA3B4;
+  --riel: #FFFFFF14;
+  --acento: #4ADE9B;
+  --sobre-acento: #0E1411;
+  --sobre-relleno: #F3F5F9;
+  --sobre-solido: #0E1411;
+  --agenda: #8FD694;
+  --agenda-relleno: #8FD69429;
+  --agenda-tinta: #8FD694;
+  --finanzas: #4ADE9B;
+  --finanzas-relleno: #4ADE9B29;
+  --finanzas-tinta: #4ADE9B;
+  --musica: #F2C46D;
+  --musica-relleno: #F2C46D29;
+  --musica-tinta: #F2C46D;
+  --recuerdos: #E8956B;
+  --recuerdos-relleno: #E8956B29;
+  --recuerdos-tinta: #E8956B;
+}
+
+[data-paleta="bosque"][data-modo="claro"] {
+  --fondo: #F4F7F4;
+  --superficie: #FFFFFF;
+  --hoja: #F4F7F4;
+  --barra: #FFFFFFF2;
+  --borde: #E4E7EC;
+  --texto: #111827;
+  --texto-suave: #5B6474;
+  --riel: #ECEFF3;
+  --acento: #1F8A5B;
+  --sobre-acento: #FFFFFF;
+  --sobre-relleno: #111827;
+  --sobre-solido: #111827;
+  --agenda: #8FD694;
+  --agenda-relleno: #E1F3E2;
+  --agenda-tinta: #2E7D32;
+  --finanzas: #4ADE9B;
+  --finanzas-relleno: #D2F5E4;
+  --finanzas-tinta: #16784C;
+  --musica: #F2C46D;
+  --musica-relleno: #FCF0D4;
+  --musica-tinta: #8A6209;
+  --recuerdos: #E8956B;
+  --recuerdos-relleno: #FBE3D6;
+  --recuerdos-tinta: #A84B22;
+}
+
+[data-paleta="coral"][data-modo="oscuro"] {
+  --fondo: #15100F;
+  --superficie: #FFFFFF0B;
+  --hoja: #221A18;
+  --barra: #1C1513F2;
+  --borde: #FFFFFF17;
+  --texto: #F3F5F9;
+  --texto-suave: #9BA3B4;
+  --riel: #FFFFFF14;
+  --acento: #FF8A7A;
+  --sobre-acento: #15100F;
+  --sobre-relleno: #F3F5F9;
+  --sobre-solido: #15100F;
+  --agenda: #FF9F7A;
+  --agenda-relleno: #FF9F7A29;
+  --agenda-tinta: #FF9F7A;
+  --finanzas: #F7C95C;
+  --finanzas-relleno: #F7C95C29;
+  --finanzas-tinta: #F7C95C;
+  --musica: #FF7AA8;
+  --musica-relleno: #FF7AA829;
+  --musica-tinta: #FF7AA8;
+  --recuerdos: #B48CFF;
+  --recuerdos-relleno: #B48CFF29;
+  --recuerdos-tinta: #B48CFF;
+}
+
+[data-paleta="coral"][data-modo="claro"] {
+  --fondo: #FBF6F4;
+  --superficie: #FFFFFF;
+  --hoja: #FBF6F4;
+  --barra: #FFFFFFF2;
+  --borde: #E4E7EC;
+  --texto: #111827;
+  --texto-suave: #5B6474;
+  --riel: #ECEFF3;
+  --acento: #C8432F;
+  --sobre-acento: #FFFFFF;
+  --sobre-relleno: #111827;
+  --sobre-solido: #111827;
+  --agenda: #FF9F7A;
+  --agenda-relleno: #FFE6DC;
+  --agenda-tinta: #B5461F;
+  --finanzas: #F7C95C;
+  --finanzas-relleno: #FCF1D2;
+  --finanzas-tinta: #856100;
+  --musica: #FF7AA8;
+  --musica-relleno: #FFE1EC;
+  --musica-tinta: #B92D63;
+  --recuerdos: #B48CFF;
+  --recuerdos-relleno: #EEE5FF;
+  --recuerdos-tinta: #6A45C9;
+}
+
+[data-paleta="lavanda"][data-modo="oscuro"] {
+  --fondo: #12101A;
+  --superficie: #FFFFFF0B;
+  --hoja: #1D1A28;
+  --barra: #17151FF2;
+  --borde: #FFFFFF17;
+  --texto: #F3F5F9;
+  --texto-suave: #9BA3B4;
+  --riel: #FFFFFF14;
+  --acento: #B79CFF;
+  --sobre-acento: #12101A;
+  --sobre-relleno: #F3F5F9;
+  --sobre-solido: #12101A;
+  --agenda: #8FB3FF;
+  --agenda-relleno: #8FB3FF29;
+  --agenda-tinta: #8FB3FF;
+  --finanzas: #7FE3C4;
+  --finanzas-relleno: #7FE3C429;
+  --finanzas-tinta: #7FE3C4;
+  --musica: #F59ECF;
+  --musica-relleno: #F59ECF29;
+  --musica-tinta: #F59ECF;
+  --recuerdos: #FFD08A;
+  --recuerdos-relleno: #FFD08A29;
+  --recuerdos-tinta: #FFD08A;
+}
+
+[data-paleta="lavanda"][data-modo="claro"] {
+  --fondo: #F7F5FC;
+  --superficie: #FFFFFF;
+  --hoja: #F7F5FC;
+  --barra: #FFFFFFF2;
+  --borde: #E4E7EC;
+  --texto: #111827;
+  --texto-suave: #5B6474;
+  --riel: #ECEFF3;
+  --acento: #6B4BD8;
+  --sobre-acento: #FFFFFF;
+  --sobre-relleno: #111827;
+  --sobre-solido: #111827;
+  --agenda: #8FB3FF;
+  --agenda-relleno: #E3EBFF;
+  --agenda-tinta: #3A5BC7;
+  --finanzas: #7FE3C4;
+  --finanzas-relleno: #DAF6EE;
+  --finanzas-tinta: #157A5E;
+  --musica: #F59ECF;
+  --musica-relleno: #FCE3F1;
+  --musica-tinta: #A8306F;
+  --recuerdos: #FFD08A;
+  --recuerdos-relleno: #FFF0D9;
+  --recuerdos-tinta: #8F5C0A;
+}
+
+[data-paleta="mono"][data-modo="oscuro"] {
+  --fondo: #0F0F10;
+  --superficie: #FFFFFF0B;
+  --hoja: #1B1B1D;
+  --barra: #161617F2;
+  --borde: #FFFFFF17;
+  --texto: #F3F5F9;
+  --texto-suave: #9BA3B4;
+  --riel: #FFFFFF14;
+  --acento: #F4F4F5;
+  --sobre-acento: #0F0F10;
+  --sobre-relleno: #F3F5F9;
+  --sobre-solido: #0F0F10;
+  --agenda: #D4D4D8;
+  --agenda-relleno: #D4D4D829;
+  --agenda-tinta: #D4D4D8;
+  --finanzas: #A1A1AA;
+  --finanzas-relleno: #A1A1AA29;
+  --finanzas-tinta: #A1A1AA;
+  --musica: #E4E4E7;
+  --musica-relleno: #E4E4E729;
+  --musica-tinta: #E4E4E7;
+  --recuerdos: #8A8A93;
+  --recuerdos-relleno: #8A8A9329;
+  --recuerdos-tinta: #8A8A93;
+}
+
+[data-paleta="mono"][data-modo="claro"] {
+  --fondo: #F5F5F5;
+  --superficie: #FFFFFF;
+  --hoja: #F5F5F5;
+  --barra: #FFFFFFF2;
+  --borde: #E4E7EC;
+  --texto: #111827;
+  --texto-suave: #5B6474;
+  --riel: #ECEFF3;
+  --acento: #18181B;
+  --sobre-acento: #FFFFFF;
+  --sobre-relleno: #111827;
+  --sobre-solido: #111827;
+  --agenda: #D4D4D8;
+  --agenda-relleno: #E4E4E7;
+  --agenda-tinta: #3F3F46;
+  --finanzas: #A1A1AA;
+  --finanzas-relleno: #D9D9DE;
+  --finanzas-tinta: #3F3F46;
+  --musica: #E4E4E7;
+  --musica-relleno: #EFEFF1;
+  --musica-tinta: #3F3F46;
+  --recuerdos: #8A8A93;
+  --recuerdos-relleno: #CFCFD4;
+  --recuerdos-tinta: #3F3F46;
+}
+
+/* Alto contraste: bordes y textos suaves más marcados */
+[data-contraste="alto"][data-modo="oscuro"] { --borde: #FFFFFF80; --texto-suave: #F3F5F9; }
+[data-contraste="alto"][data-modo="claro"] { --borde: #11182799; --texto-suave: #111827; }

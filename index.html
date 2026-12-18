@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es" data-paleta="medianoche" data-modo="oscuro">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Órbita</title>
+  <meta name="description" content="Tu horario, tus finanzas, tu música y tus recuerdos en un solo lugar.">
+
+  <!-- Para instalarla en el iPhone y en Android -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0D1117">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Órbita">
+  <link rel="apple-touch-icon" href="iconos/icono-180.png">
+  <link rel="icon" type="image/png" href="iconos/icono-192.png">
+
+  <!-- Letra: Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Estilos -->
+  <link rel="stylesheet" href="css/colores.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/componentes.css">
+</head>
+<body>
+  <main class="app" id="app" aria-live="polite"></main>
+  <nav class="barra" id="barra" aria-label="Secciones"></nav>
+  <div id="ventanas"></div>
+
+  <!-- Programas (en este orden) -->
+  <script src="js/datos.js"></script>
+  <script src="js/ajustes.js"></script>
+  <script src="js/almacen.js"></script>
+  <script src="js/fotos.js"></script>
+  <script src="js/formularios.js"></script>
+  <script src="js/graficas.js"></script>
+  <script src="js/bloques.js"></script>
+  <script src="js/secciones/mi-dia.js"></script>
+  <script src="js/secciones/agenda.js"></script>
+  <script src="js/secciones/finanzas.js"></script>
+  <script src="js/secciones/musica.js"></script>
+  <script src="js/secciones/recuerdos.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,355 @@
+/* Órbita · secciones/finanzas.js
+   Arriba, fijo: Lo que tengo, Llegó dinero y Gasté.
+   Abajo: bloques que acomodas (bolsillos, pagos, gastos del mes, ahorro, movimientos y metas). */
+
+window.Orbita = window.Orbita || {};
+Orbita.secciones = Orbita.secciones || {};
+
+(function () {
+  const A = Orbita.almacen;
+  const esc = Orbita.esc;
+  const B = (datos, conGrafica) => {
+    const f = (tam, graf) => Orbita.bloques.tarjeta(datos(), tam, graf);
+    f.conGrafica = Boolean(conGrafica);
+    return f;
+  };
+  const letras = () => A.semana().map((d) => d.letra);
+  const nombreCategoria = (id) => (A.CATEGORIAS.find((c) => c.id === id) || { nombre: 'Otro' }).nombre;
+
+  /* ---------- Bloques ---------- */
+
+  function bolsillos() {
+    const b = A.bolsillos();
+    const total = Object.values(b).reduce((a, n) => a + n, 0);
+    if (!A.todos('ingresos').length && !total) {
+      return { color: 'finanzas', etiqueta: 'Bolsillos', vacio: { texto: 'Cuando llegue dinero, aquí ves cómo se repartió.', boton: 'Llegó dinero', hacer: 'llego' } };
+    }
+    const lista = A.BOLSILLOS.map((x) => [x.nombre, (b[x.id] < 0 ? '− ' : '') + A.dinero(Math.abs(b[x.id]))]);
+    const sin = A.sinRepartir();
+    return {
+      color: 'finanzas',
+      etiqueta: 'Bolsillos',
+      valor: A.dinero(total),
+      valorCorto: A.dineroCorto(total),
+      sub: sin > 0 ? `Sin repartir: ${A.dinero(sin)}` : 'Todo repartido',
+      lista,
+      grafica: {
+        serie: A.BOLSILLOS.map((x) => Math.max(0, b[x.id])),
+        etiquetas: A.BOLSILLOS.map((x) => x.nombre.slice(0, 3)),
+        avance: total > 0 ? Math.max(0, b.ahorro) / total : 0,
+        partes: A.BOLSILLOS.filter((x) => b[x.id] > 0).map((x) => [x.nombre, b[x.id]]),
+        resumen: A.BOLSILLOS.map((x) => `${x.nombre} ${A.dinero(b[x.id])}`).join(', '),
+        auto: { d: 'barras', s: 'dona', m: 'dona', l: 'dona' }
+      }
+    };
+  }
+
+  function pagos() {
+    const lista = A.pagosPendientes();
+    if (!lista.length) {
+      return { color: 'normal', etiqueta: 'Próximos pagos', vacio: { texto: 'Anota lo que pagas cada mes.', boton: 'Pago', hacer: 'nuevo:pago' } };
+    }
+    const mes = lista.filter((p) => A.diasEntre(A.fecha(), p.fecha) <= 30);
+    const totalMes = mes.reduce((a, p) => a + p.monto, 0);
+    const cubierto = Math.max(0, A.bolsillos().pagos);
+    return {
+      color: 'normal',
+      etiqueta: 'Próximos pagos',
+      valor: A.dinero(totalMes),
+      valorCorto: A.dineroCorto(totalMes),
+      sub: `Este mes · tienes ${A.dinero(cubierto)} en Pagos`,
+      lista: lista.map((p) => [esc(p.nombre) + ' · ' + A.cuando(p.fecha), A.dinero(p.monto)]),
+      acciones: [{ texto: 'Pagué ' + esc(lista[0].nombre), hacer: 'pagado:' + lista[0].id }, { texto: '+ Pago', hacer: 'nuevo:pago' }],
+      grafica: {
+        serie: mes.map((p) => p.monto),
+        avance: totalMes ? Math.min(1, cubierto / totalMes) : 1,
+        partes: mes.map((p) => [esc(p.nombre), p.monto]),
+        resumen: `${A.dinero(cubierto)} cubiertos de ${A.dinero(totalMes)}`
+      }
+    };
+  }
+
+  function gastosMes() {
+    const gastos = A.delMes('gastos');
+    const total = gastos.reduce((a, g) => a + g.monto, 0);
+    const porCategoria = A.CATEGORIAS
+      .map((c) => [c.nombre, gastos.filter((g) => g.categoria === c.id).reduce((a, g) => a + g.monto, 0)])
+      .filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
+    return {
+      color: 'normal',
+      etiqueta: 'Gastos del mes',
+      valor: A.dinero(total),
+      valorCorto: A.dineroCorto(total),
+      sub: porCategoria.length ? `Más en ${porCategoria[0][0]}` : 'Nada todavía',
+      lista: porCategoria.map(([n, m]) => [n, A.dinero(m)]),
+      acciones: [{ texto: '+ Gasto', hacer: 'nuevo:gasto' }],
+      grafica: gastos.length ? {
+        serie: A.gastosSemana(), etiquetas: letras(),
+        avance: porCategoria.length ? porCategoria[0][1] / total : 0,
+        partes: porCategoria,
+        resumen: porCategoria.map(([n, m]) => `${n} ${A.dinero(m)}`).join(', '),
+        auto: { s: 'dona', l: 'dona' }
+      } : null
+    };
+  }
+
+  function ahorro() {
+    const guardado = A.bolsillos().ahorro;
+    const ingresos = A.todos('ingresos');
+    const mes = A.delMes('ingresos').reduce((a, i) => a + (i.reparto.ahorro || 0), 0);
+    return {
+      color: 'finanzas',
+      etiqueta: 'Ahorro',
+      valor: A.dinero(guardado),
+      valorCorto: A.dineroCorto(guardado),
+      sub: mes ? `+ ${A.dinero(mes)} este mes` : 'Se llena con cada Llegó dinero',
+      lista: ingresos.slice(-4).reverse().map((i) => [esc(i.de || 'Ingreso') + ' · ' + A.fechaCorta(i.fecha), '+ ' + A.dinero(i.reparto.ahorro || 0)]),
+      grafica: ingresos.length ? {
+        serie: ingresos.slice(-7).map((i) => i.reparto.ahorro || 0),
+        avance: Math.max(0, Math.min(1, guardado / Math.max(1, A.totalCuentas()))), // qué parte de tu dinero es ahorro
+        partes: [['Ahorro', Math.max(0, guardado)], ['Lo demás', Math.max(0, A.totalCuentas() - guardado)]],
+        resumen: `${A.dinero(guardado)} ahorrados, ${Math.round((guardado / Math.max(1, A.totalCuentas())) * 100)} % de tu dinero`,
+        auto: { l: 'barras', m: 'barras' }
+      } : null
+    };
+  }
+
+  function movimientos() {
+    const entradas = A.todos('ingresos').map((i) => ({ fecha: i.fecha, texto: esc(i.de || 'Llegó dinero'), monto: i.monto }));
+    const salidas = A.todos('gastos').map((g) => ({ fecha: g.fecha, texto: esc(g.descripcion), monto: -g.monto }));
+    const todos = entradas.concat(salidas).sort((a, b) => b.fecha.localeCompare(a.fecha));
+    if (!todos.length) {
+      return { color: 'normal', etiqueta: 'Movimientos', valor: 'Sin movimientos', sub: 'Aquí verás lo que entra y sale' };
+    }
+    const entro = A.delMes('ingresos').reduce((a, i) => a + i.monto, 0);
+    const salio = A.delMes('gastos').reduce((a, g) => a + g.monto, 0);
+    return {
+      color: 'normal',
+      etiqueta: 'Movimientos del mes',
+      valor: `+ ${A.dineroCorto(entro)}`,
+      sub: `Salió ${A.dinero(salio)}`,
+      lista: todos.map((x) => [x.texto, (x.monto > 0 ? '+ ' : '− ') + A.dinero(Math.abs(x.monto))]),
+      grafica: {
+        serie: [entro, salio], etiquetas: ['Entró', 'Salió'],
+        avance: entro ? Math.min(1, salio / entro) : 1,
+        partes: [['Entró', entro], ['Salió', salio]],
+        resumen: `entró ${A.dinero(entro)} y salió ${A.dinero(salio)}`,
+        auto: { d: 'barras', s: 'barras', m: 'barras', l: 'barras' }
+      }
+    };
+  }
+
+  function metas() {
+    const lista = A.todos('metas');
+    if (!lista.length) {
+      return { color: 'recuerdos', etiqueta: 'Metas de compra', vacio: { texto: 'Algo que quieras comprar y ahorrar para eso.', boton: 'Meta', hacer: 'nuevo:meta' } };
+    }
+    const lista2 = lista.map((m) => Object.assign({ pct: Math.min(1, m.ahorrado / m.precio) }, m));
+    const lista3 = lista2.slice().sort((a, b) => b.pct - a.pct);
+    const lista0 = lista3[0];
+    const lista_ = lista3.find((m) => m.pct >= 1);
+    const precio = lista.reduce((a, m) => a + m.precio, 0);
+    const ahorrado = lista.reduce((a, m) => a + Math.min(m.ahorrado, m.precio), 0);
+    return {
+      color: 'recuerdos',
+      etiqueta: 'Metas de compra',
+      valor: esc(lista0.nombre),
+      sub: `${A.dinero(Math.min(lista0.ahorrado, lista0.precio))} de ${A.dinero(lista0.precio)}`,
+      lista: lista3.map((m) => [esc(m.nombre), Math.round(m.pct * 100) + ' %']),
+      acciones: [lista_ ? { texto: 'Ya compré ' + esc(lista_.nombre), hacer: 'comprar:' + lista_.id } : { texto: '+ Meta', hacer: 'nuevo:meta' }],
+      grafica: {
+        serie: lista3.map((m) => Math.round(m.pct * 100)),
+        avance: lista0.pct,
+        partes: lista3.map((m) => [esc(m.nombre), Math.max(1, Math.min(m.ahorrado, m.precio))]),
+        resumen: `${A.dinero(ahorrado)} ahorrados de ${A.dinero(precio)}`,
+        auto: { m: 'anillo', l: 'barras' }
+      }
+    };
+  }
+
+  Orbita.bloques.registrar('finanzas', {
+    bolsillos:   { nombre: 'Bolsillos', descripcion: 'Cómo está repartido tu dinero', inicial: true, tamano: 'l', dibujar: B(bolsillos, true) },
+    pagos:       { nombre: 'Próximos pagos', descripcion: 'Lo que vence este mes', inicial: true, tamano: 'm', dibujar: B(pagos, true) },
+    gastosMes:   { nombre: 'Gastos del mes', descripcion: 'Por categoría', inicial: true, tamano: 'm', dibujar: B(gastosMes, true) },
+    ahorro:      { nombre: 'Ahorro', descripcion: 'Lo que llevas ahorrado', inicial: true, tamano: 's', dibujar: B(ahorro, true) },
+    movimientos: { nombre: 'Movimientos', descripcion: 'Lo que entra y sale', inicial: true, tamano: 's', dibujar: B(movimientos, true) },
+    metas:       { nombre: 'Metas de compra', descripcion: 'Aparece cuando agregas una', tamano: 'm', dibujar: B(metas, true) }
+  });
+
+  /* ---------- Llegó dinero ---------- */
+
+  function llegoDinero() {
+    const cuentas = A.todos('cuentas');
+    Orbita.app.abrirHoja('Llegó dinero', () => `
+      <form class="formulario" novalidate>
+        <label class="campo"><span class="campo__texto">¿Cuánto llegó?</span>
+          <input class="entrada entrada--grande" name="monto" inputmode="numeric" autocomplete="off" placeholder="$ 0"></label>
+        <label class="campo"><span class="campo__texto">¿De quién o de dónde?</span>
+          <input class="entrada" name="de" autocomplete="off" placeholder="Mis papás, trabajo, beca…"></label>
+        ${cuentas.length
+          ? `<label class="campo"><span class="campo__texto">¿A qué cuenta?</span>
+              <select class="entrada" name="cuentaId">${cuentas.map((c) => `<option value="${c.id}">${esc(c.nombre)}</option>`).join('')}</select></label>`
+          : `<label class="campo"><span class="campo__texto">¿Dónde lo guardas?</span>
+              <input class="entrada" name="nuevaCuenta" autocomplete="off" value="Efectivo"></label>`}
+        <p class="formulario__error" role="alert" hidden></p>
+        <button class="boton boton--principal" type="submit">Ver cómo repartirlo</button>
+      </form>`,
+    (hoja) => {
+      const form = hoja.querySelector('form');
+      form.elements.monto.addEventListener('input', (e) => {
+        const n = e.target.value.replace(/\D/g, '');
+        e.target.value = n ? A.dinero(Number(n)) : '';
+      });
+      setTimeout(() => form.elements.monto.focus(), 50);
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const monto = Number(form.elements.monto.value.replace(/\D/g, ''));
+        if (!monto) {
+          const error = form.querySelector('.formulario__error');
+          error.textContent = 'Escribe cuánto llegó.';
+          error.hidden = false;
+          return;
+        }
+        const datos = { monto, de: form.elements.de.value.trim() };
+        if (form.elements.cuentaId) datos.cuentaId = form.elements.cuentaId.value;
+        else datos.nuevaCuenta = form.elements.nuevaCuenta.value.trim() || 'Efectivo';
+        mostrarReparto(hoja, datos, A.analizar(monto));
+      });
+    });
+  }
+
+  // Paso 2: la propuesta, que ajustas con − y +
+  function mostrarReparto(hoja, datos, partes) {
+    const paso = datos.monto >= 500000 ? 10000 : datos.monto >= 50000 ? 5000 : 1000;
+    const libre = () => partes[partes.length - 1];
+    const dibujar = (foco) => {
+      hoja.innerHTML = `
+        <p class="reparto__llego">Llegaron <strong>${A.dinero(datos.monto)}</strong>${datos.de ? ' de ' + esc(datos.de) : ''}</p>
+        <div class="reparto__grafica">${Orbita.graficas.dibujar({ partes: partes.filter((p) => p.monto > 0).map((p) => [p.nombre, p.monto]), resumen: 'reparto propuesto' }, 'dona', 'l')}</div>
+        <div class="reparto">
+          ${partes.map((p, i) => `
+            <div class="reparto__fila">
+              <div class="reparto__texto"><strong>${p.nombre}</strong><span class="nota">${esc(p.porque)}</span></div>
+              ${p.id === 'libre'
+                ? `<strong class="reparto__monto">${A.dinero(p.monto)}</strong>`
+                : `<div class="reparto__control">
+                    <button class="boton boton--redondo" type="button" data-menos="${i}" aria-label="Menos para ${p.nombre}" ${p.monto <= p.minimo ? 'disabled' : ''}>−</button>
+                    <strong class="reparto__monto">${A.dinero(p.monto)}</strong>
+                    <button class="boton boton--redondo" type="button" data-mas="${i}" aria-label="Más para ${p.nombre}" ${libre().monto <= 0 ? 'disabled' : ''}>+</button>
+                  </div>`}
+            </div>`).join('')}
+        </div>
+        <p class="nota" style="margin: 0">Toca − y + para ajustar. Lo que quites va a Libre. El ahorro no puede bajar del mínimo.</p>
+        <button class="boton boton--principal" type="button" data-guardar>Guardar reparto</button>`;
+      hoja.querySelectorAll('[data-menos]').forEach((b) => b.addEventListener('click', () => {
+        const p = partes[b.dataset.menos];
+        const q = Math.min(paso, p.monto - p.minimo);
+        p.monto -= q; libre().monto += q;
+        dibujar(`[data-menos="${b.dataset.menos}"]`);
+      }));
+      hoja.querySelectorAll('[data-mas]').forEach((b) => b.addEventListener('click', () => {
+        const p = partes[b.dataset.mas];
+        const q = Math.min(paso, libre().monto);
+        p.monto += q; libre().monto -= q;
+        dibujar(`[data-mas="${b.dataset.mas}"]`);
+      }));
+      hoja.querySelector('[data-guardar]').addEventListener('click', () => {
+        if (datos.nuevaCuenta) {
+          datos.cuentaId = A.agregar('cuentas', { nombre: datos.nuevaCuenta, saldo: 0 }).id;
+          delete datos.nuevaCuenta;
+        }
+        Orbita.app.cerrarHoja();
+        A.registrarIngreso(datos, partes);
+      });
+      const f = foco && hoja.querySelector(foco);
+      if (f && !f.disabled) f.focus();
+    };
+    dibujar();
+  }
+
+  /* ---------- Acciones ---------- */
+
+  function hacer(accion) {
+    const [que, dato] = accion.split(':');
+    if (que === 'nuevo') Orbita.formularios.abrir(dato);
+    else if (que === 'pagado') A.marcarPagado(dato);
+    else if (que === 'comprar') A.comprarMeta(dato);
+    else if (que === 'llego') llegoDinero();
+  }
+
+  // La primera meta hace aparecer su bloque
+  function mostrarMetas() {
+    if (!A.todos('metas').length) return;
+    const orden = Orbita.bloques.leerOrden('finanzas');
+    if (orden.some((b) => b.id === 'metas')) return;
+    let filas = 0;
+    orden.forEach((b) => { filas = Math.max(filas, b.fila + Orbita.bloques.TAMANOS[b.tam].filas); });
+    orden.push({ id: 'metas', tam: 'm', col: 0, fila: filas });
+    Orbita.bloques.guardarOrden('finanzas', orden);
+  }
+
+  function arriba() {
+    const cuentas = A.todos('cuentas');
+    const total = A.totalCuentas();
+    return `
+      <section class="fin-tengo">
+        <span class="etiqueta">Lo que tengo</span>
+        <span class="fin-tengo__total">${A.dinero(total)}</span>
+        <div class="fin-cuentas">
+          ${cuentas.map((c) => `<button class="fin-cuenta" type="button" data-cuenta="${c.id}" aria-label="Editar ${esc(c.nombre)}">
+            <span>${esc(c.nombre)}</span><strong>${A.dineroCorto(c.saldo)}</strong></button>`).join('')}
+          <button class="fin-cuenta fin-cuenta--nueva" type="button" data-nueva-cuenta>+ Cuenta</button>
+        </div>
+      </section>
+      <div class="fin-botones">
+        <button class="boton boton--principal fin-boton" type="button" id="llego">↓ Llegó dinero</button>
+        <button class="boton fin-boton" type="button" id="gaste">↑ Gasté</button>
+      </div>
+      ${A.todos('metas').length ? '' : '<button class="boton boton--pastilla anotar" type="button" id="nueva-meta">+ Meta de compra</button>'}`;
+  }
+
+  function conectarArriba() {
+    const zona = document.getElementById('fin-arriba');
+    zona.querySelectorAll('[data-cuenta]').forEach((b) => b.addEventListener('click', () => {
+      Orbita.formularios.abrir('cuenta', null, A.todos('cuentas').find((c) => c.id === b.dataset.cuenta));
+    }));
+    zona.querySelector('[data-nueva-cuenta]').addEventListener('click', () => Orbita.formularios.abrir('cuenta'));
+    document.getElementById('llego').addEventListener('click', llegoDinero);
+    document.getElementById('gaste').addEventListener('click', () => Orbita.formularios.abrir('gasto'));
+    const meta = document.getElementById('nueva-meta');
+    if (meta) meta.addEventListener('click', () => Orbita.formularios.abrir('meta'));
+  }
+
+  // Cuando cambia un dato, se vuelve a dibujar
+  window.addEventListener('orbita:cambio', () => {
+    if (Orbita.app.actual !== 'finanzas' || !document.getElementById('fin-arriba')) return;
+    mostrarMetas();
+    document.getElementById('fin-arriba').innerHTML = arriba();
+    conectarArriba();
+    if (Orbita.bloques.editando !== 'finanzas') Orbita.bloques.dibujar();
+  });
+
+  Orbita.secciones.finanzas = {
+    nombre: 'Finanzas',
+    titulo: 'Finanzas',
+    color: 'finanzas',
+    dibujar() {
+      mostrarMetas();
+      return `<div id="fin-arriba" class="fin-arriba">${arriba()}</div><div id="zona-finanzas"></div>`;
+    },
+    montar() {
+      conectarArriba();
+      const zona = document.getElementById('zona-finanzas');
+      Orbita.bloques.montar('finanzas', zona);
+      zona.addEventListener('click', (e) => {
+        const boton = e.target.closest('[data-hacer]');
+        if (!boton || Orbita.bloques.editando === 'finanzas') return;
+        e.stopPropagation();
+        hacer(boton.dataset.hacer);
+      });
+      zona.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('[data-hacer]') && Orbita.bloques.editando !== 'finanzas') e.stopPropagation();
+      }, true);
+    }
+  };
+})();

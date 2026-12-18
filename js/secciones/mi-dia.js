@@ -1,0 +1,353 @@
+/* Órbita · secciones/mi-dia.js
+   Sección Mi día: todo son bloques que tú acomodas.
+   Los datos salen de almacen.js (lo que tú anotas). Música y Recuerdo son de ejemplo hasta Spotify y el punto 8. */
+
+window.Orbita = window.Orbita || {};
+Orbita.secciones = Orbita.secciones || {};
+
+(function () {
+  const A = Orbita.almacen;
+  const esc = Orbita.esc;
+
+  // B arma un bloque: datos() se calcula cada vez que se dibuja.
+  // conGrafica hace que su menú muestre "Tipo de gráfica".
+  const B = (datos, conGrafica) => {
+    const f = (tam, graf) => Orbita.bloques.tarjeta(datos(), tam, graf);
+    f.conGrafica = Boolean(conGrafica);
+    return f;
+  };
+  const letras = () => A.semana().map((d) => d.letra);
+
+  /* ---------- Cada bloque ---------- */
+
+  function clase() {
+    const prox = A.proximos(3);
+    if (!A.todos('clases').length && !prox.length) {
+      return { color: 'agenda', etiqueta: 'Próxima clase', vacio: { texto: 'Agrega tu horario y aquí verás lo que sigue.', boton: 'Clase', hacer: 'nuevo:clase' } };
+    }
+    if (!prox.length) {
+      return { color: 'agenda', etiqueta: 'Próximo', valor: 'Nada esta semana', valorCorto: 'Libre', sub: 'Disfruta el tiempo libre' };
+    }
+    const p = prox[0];
+    const falta = Math.round((p.empieza - new Date()) / 60000);
+    let cuando;
+    if (p.enCurso) cuando = p.fin ? `Ahora · hasta ${A.hora(p.fin)}` : 'Ahora';
+    else if (p.dentro === 0) cuando = falta < 60 ? `En ${falta} min` : `Hoy · en ${A.minutos(falta)}`;
+    else if (p.dentro === 1) cuando = 'Mañana';
+    else cuando = A.DIAS[p.empieza.getDay()].replace(/^./, (c) => c.toUpperCase());
+    const tipo = p.tipo === 'clase' ? 'Clase' : p.tipo === 'tarea' ? 'Tarea' : 'Evento';
+    const horario = p.inicio ? (p.fin ? `${A.hora(p.inicio)} – ${A.hora(p.fin)}` : A.hora(p.inicio)) : 'Todo el día';
+    return {
+      color: 'agenda',
+      etiqueta: `${tipo} · ${cuando}`,
+      valor: esc(p.titulo),
+      sub: horario + (p.lugar ? ' · ' + esc(p.lugar) : ''),
+      lista: prox.slice(1).map((x) => [
+        (x.dentro === 0 ? 'Después: ' : x.dentro === 1 ? 'Mañana: ' : A.DIAS[x.empieza.getDay()] + ': ') + esc(x.titulo),
+        A.hora(x.inicio)
+      ])
+    };
+  }
+
+  function dinero() {
+    const cuentas = A.todos('cuentas');
+    if (!cuentas.length) {
+      return { color: 'finanzas', etiqueta: 'Tienes en total', vacio: { texto: 'Anota tus cuentas: banco, Nequi, efectivo…', boton: 'Cuenta', hacer: 'nuevo:cuenta' } };
+    }
+    const total = A.totalCuentas();
+    const serie = A.totalesSemana();
+    return {
+      color: 'finanzas',
+      etiqueta: 'Tienes en total',
+      valor: A.dinero(total),
+      valorCorto: A.dineroCorto(total),
+      sub: cuentas.length === 1 ? 'En 1 cuenta' : `En ${cuentas.length} cuentas`,
+      lista: cuentas.map((c) => [esc(c.nombre), A.dinero(c.saldo)]),
+      grafica: {
+        serie, etiquetas: letras(),
+        avance: total / Math.max(...serie, total, 1),
+        partes: cuentas.map((c) => [esc(c.nombre), Math.max(0, c.saldo)]),
+        resumen: `${A.dinero(total)} en total`
+      }
+    };
+  }
+
+  function pago() {
+    const pagos = A.pagosPendientes();
+    if (!pagos.length) {
+      return { color: 'normal', etiqueta: 'Próximo pago', vacio: { texto: 'Anota lo que pagas: celular, Spotify, arriendo…', boton: 'Pago', hacer: 'nuevo:pago' } };
+    }
+    const p = pagos[0];
+    const dias = A.diasEntre(A.fecha(), p.fecha);
+    const cuando = dias < 0 ? `Vencido ${A.cuando(p.fecha)}` : dias === 0 ? 'Pago hoy' : dias === 1 ? 'Pago mañana' : `Pago en ${dias} días`;
+    const mes = pagos.filter((x) => A.diasEntre(A.fecha(), x.fecha) <= 30);
+    return {
+      color: dias <= 1 ? 'suave' : 'normal',
+      etiqueta: cuando,
+      valor: esc(p.nombre),
+      sub: `${A.dinero(p.monto)} · ${A.fechaCorta(p.fecha)}`,
+      lista: pagos.slice(1).map((x) => [esc(x.nombre), A.dinero(x.monto)]),
+      acciones: [{ texto: 'Ya pagué', hacer: 'pagado:' + p.id }],
+      grafica: {
+        serie: mes.map((x) => x.monto),
+        avance: Math.max(0, Math.min(1, 1 - dias / 30)),
+        partes: mes.map((x) => [esc(x.nombre), x.monto]),
+        resumen: `${mes.length} pagos este mes`
+      }
+    };
+  }
+
+  function gastosHoy() {
+    const hoy = A.gastosDe(A.fecha());
+    const total = hoy.reduce((a, g) => a + g.monto, 0);
+    const hayHistoria = A.todos('gastos').length > 0;
+    const serie = A.gastosSemana();
+    return {
+      color: 'normal',
+      etiqueta: 'Gastos de hoy',
+      valor: A.dinero(total),
+      valorCorto: A.dineroCorto(total),
+      sub: hoy.length ? esc(hoy.map((g) => g.descripcion).join(', ')) : 'Nada todavía',
+      lista: hoy.slice().reverse().map((g) => [esc(g.descripcion), A.dinero(g.monto)]),
+      acciones: [{ texto: '+ Gasto', hacer: 'nuevo:gasto' }],
+      grafica: hayHistoria ? {
+        serie, etiquetas: letras(),
+        avance: total / Math.max(...serie, 1),
+        partes: hoy.length ? hoy.map((g) => [esc(g.descripcion), g.monto]) : [['Semana', 1]],
+        resumen: `hoy ${A.dinero(total)}`
+      } : null
+    };
+  }
+
+  function tareas() {
+    const pend = A.tareasPendientes();
+    const todas = A.todos('tareas');
+    if (!todas.length) {
+      return { color: 'normal', etiqueta: 'Tareas pendientes', vacio: { texto: 'Anota trabajos y pendientes.', boton: 'Tarea', hacer: 'nuevo:tarea' } };
+    }
+    const semana = A.semana();
+    const hechasSemana = todas.filter((t) => t.hecha && t.hechaEn >= semana[0].fecha).length;
+    return {
+      color: 'normal',
+      etiqueta: 'Tareas pendientes',
+      valor: pend.length ? (pend.length === 1 ? '1 tarea' : `${pend.length} tareas`) : '¡Al día!',
+      sub: pend.length ? 'La más urgente: ' + esc(pend[0].titulo) : 'No tienes pendientes',
+      lista: pend.map((t) => [esc(t.titulo), t.fecha ? A.cuando(t.fecha) : '', 'hecha:' + t.id]),
+      acciones: [{ texto: '+ Tarea', hacer: 'nuevo:tarea' }],
+      grafica: {
+        serie: semana.map(({ fecha }) => todas.filter((t) => t.hechaEn === fecha).length),
+        etiquetas: letras(),
+        avance: hechasSemana / Math.max(1, hechasSemana + pend.length),
+        partes: [['Hechas', hechasSemana], ['Pendientes', pend.length]],
+        resumen: `${hechasSemana} hechas esta semana y ${pend.length} pendientes`
+      }
+    };
+  }
+
+  function eventosHoy() {
+    const hoy = A.delDia(A.fecha());
+    return {
+      color: 'normal',
+      etiqueta: 'Hoy',
+      valor: hoy.length ? (hoy.length === 1 ? '1 cosa' : `${hoy.length} cosas`) : 'Día libre',
+      sub: hoy.length ? '' : 'No tienes clases ni eventos',
+      lista: hoy.map((x) => [esc(x.titulo), A.hora(x.inicio)]),
+      acciones: [{ texto: '+ Evento', hacer: 'nuevo:evento' }]
+    };
+  }
+
+  function cronometro() {
+    const c = A.crono();
+    const semana = A.minutosSemana();
+    const hoy = semana[semana.length - 1];
+    const porActividad = A.minutosPorActividad();
+    const grafica = porActividad.length ? {
+      serie: semana.map(Math.round), etiquetas: letras(),
+      avance: Math.min(1, hoy / 120),
+      partes: porActividad.map(([n, m]) => [esc(n), m]),
+      resumen: `hoy ${A.minutos(hoy)} enfocado`
+    } : null;
+    if (c.inicio) {
+      return {
+        color: 'agenda',
+        etiqueta: 'Contando · ' + esc(c.actividad.nombre),
+        valor: `<span data-reloj="${c.inicio}" aria-live="off">${A.reloj(c.inicio)}</span>`,
+        sub: `Hoy llevas ${A.minutos(hoy)}`,
+        lista: porActividad.map(([n, m]) => [esc(n), A.minutos(m)]),
+        acciones: [{ texto: '■ Parar', hacer: 'crono:parar' }],
+        grafica
+      };
+    }
+    return {
+      color: 'normal',
+      etiqueta: 'Cronómetro',
+      valor: hoy ? A.minutos(hoy) + ' hoy' : '0 min hoy',
+      valorCorto: A.minutos(hoy),
+      sub: c.actividad ? 'En: ' + esc(c.actividad.nombre) : 'Elige en qué vas a trabajar',
+      lista: porActividad.map(([n, m]) => [esc(n), A.minutos(m)]),
+      acciones: [{ texto: '▶ Empezar', hacer: 'crono:iniciar' }, { texto: 'Cambiar', hacer: 'crono:elegir' }],
+      grafica
+    };
+  }
+
+  // Sugerencias con reglas simples (en la Fase 5 las hace la IA)
+  function sugerencias() {
+    const ideas = [];
+    const prox = A.proximos(1)[0];
+    const pend = A.tareasPendientes();
+    if (prox && prox.dentro === 0 && !prox.enCurso) {
+      const libres = Math.round((prox.empieza - new Date()) / 60000);
+      if (libres >= 60) ideas.push([`${A.minutos(libres)} libres antes de ${esc(prox.titulo)}`, pend.length ? 'Avanza: ' + esc(pend[0].titulo) : '']);
+    }
+    const urgente = pend.find((t) => t.fecha && A.diasEntre(A.fecha(), t.fecha) <= 2);
+    if (urgente) ideas.push([`${esc(urgente.titulo)} es para ${A.cuando(urgente.fecha)}`, 'Dale prioridad']);
+    const pago = A.pagosPendientes()[0];
+    if (pago && A.diasEntre(A.fecha(), pago.fecha) <= 3) ideas.push([`${esc(pago.nombre)} se paga ${A.cuando(pago.fecha)}`, A.dinero(pago.monto)]);
+    const gastosHoy = A.gastosDe(A.fecha()).reduce((a, g) => a + g.monto, 0);
+    const semana = A.gastosSemana();
+    const promedio = semana.slice(0, 6).reduce((a, n) => a + n, 0) / 6;
+    if (gastosHoy > 0 && promedio > 0 && gastosHoy > promedio * 1.5) ideas.push(['Hoy llevas más gasto de lo normal', `Promedio: ${A.dinero(promedio)}`]);
+    if (!ideas.length) {
+      const vacio = !A.todos('clases').length && !A.todos('pagos').length && !A.todos('tareas').length;
+      ideas.push(vacio ? ['Anota tus clases, pagos y tareas', 'Así te doy ideas para tu día'] : ['Todo en orden por ahora', 'Buen momento para adelantar algo']);
+    }
+    return {
+      color: 'suave',
+      etiqueta: 'Sugerencias de hoy',
+      valor: ideas[0][0],
+      sub: ideas[0][1],
+      lista: ideas.slice(1).map((x) => [x[0], ''])
+    };
+  }
+
+  /* ---------- Catálogo ---------- */
+  // inicial: true = aparece la primera vez; tamano: s, m, l o d
+  Orbita.bloques.registrar('miDia', {
+    clase:       { nombre: 'Lo que sigue', descripcion: 'Tu próxima clase o evento', inicial: true, tamano: 'm', dibujar: B(clase) },
+    cronometro:  { nombre: 'Cronómetro', descripcion: 'Mide cuánto le dedicas a algo', inicial: true, tamano: 'm', dibujar: B(cronometro, true) },
+    dinero:      { nombre: 'Dinero total', descripcion: 'Suma de tus cuentas', inicial: true, tamano: 's', dibujar: B(dinero, true) },
+    pago:        { nombre: 'Próximo pago', descripcion: 'Lo que vence pronto', inicial: true, tamano: 's', dibujar: B(pago, true) },
+    tareas:      { nombre: 'Tareas pendientes', descripcion: 'Márcalas como hechas', inicial: true, tamano: 'm', dibujar: B(tareas, true) },
+    sugerencias: { nombre: 'Sugerencias', descripcion: 'Ideas para tu día', inicial: true, tamano: 'm', dibujar: B(sugerencias) },
+    gastosHoy:   { nombre: 'Gastos de hoy', descripcion: 'Lo que llevas hoy', tamano: 's', dibujar: B(gastosHoy, true) },
+    eventosHoy:  { nombre: 'Hoy', descripcion: 'Clases y eventos de hoy', tamano: 'm', dibujar: B(eventosHoy) },
+    musica: {
+      nombre: 'Música de la semana', descripcion: 'Ejemplo · llega con Spotify', tamano: 's',
+      dibujar: B(() => ({ color: 'musica', etiqueta: 'Pronto · Spotify', valor: '6 h', sub: 'de música (ejemplo)',
+        lista: [['[Canción top]', '48'], ['[Canción 2]', '36'], ['[Canción 3]', '29']],
+        grafica: { serie: [40, 55, 70, 35, 60, 45, 52], etiquetas: letras(), avance: 0.6, partes: [['Pop', 45], ['Rock', 30], ['Otros', 25]], resumen: 'ejemplo de minutos por día' } }), true)
+    },
+    recuerdo: {
+      nombre: 'Recuerdo', descripcion: 'Lo que pasó hace un año', inicial: true, tamano: 's',
+      dibujar: (tam) => Orbita.recuerdos.bloqueFoto(tam)
+    }
+  });
+
+  /* ---------- Acciones de los botones dentro de los bloques ---------- */
+
+  function hacer(accion) {
+    const [que, dato] = accion.split(':');
+    if (que === 'nuevo') Orbita.formularios.abrir(dato);
+    else if (que === 'fotos') Orbita.recuerdos.agregarFotos();
+    else if (que === 'pagado') A.marcarPagado(dato);
+    else if (que === 'hecha') A.marcarHecha(dato);
+    else if (que === 'crono') {
+      if (dato === 'parar') A.parar();
+      else if (dato === 'elegir') elegirActividad(false);
+      else if (A.crono().actividad) A.iniciar();
+      else elegirActividad(true);
+    }
+  }
+
+  // Ventana para elegir en qué vas a trabajar: una tarea o algo que escribas
+  function elegirActividad(empezarDespues) {
+    const pend = A.tareasPendientes();
+    const elegir = (actividad) => {
+      Orbita.app.cerrarHoja();
+      A.elegirActividad(actividad);
+      if (empezarDespues) A.iniciar();
+    };
+    Orbita.app.abrirHoja('¿En qué vas a trabajar?', () => `
+      ${pend.length ? `<span class="etiqueta" style="color: var(--acento)">Tus tareas</span>
+        <div class="opciones" style="grid-template-columns: 1fr">
+          ${pend.map((t) => `<button class="opcion" type="button" data-tarea="${t.id}" style="min-height: 48px; justify-content: flex-start; flex-direction: row">${esc(t.titulo)}</button>`).join('')}
+        </div>` : ''}
+      <form class="formulario" novalidate>
+        <label class="campo"><span class="campo__texto">${pend.length ? 'U otra cosa' : 'Escribe qué es'}</span>
+          <input class="entrada" name="otra" autocomplete="off" placeholder="Estudiar, gimnasio, leer…"></label>
+        <button class="boton boton--principal" type="submit">${empezarDespues ? 'Empezar' : 'Elegir'}</button>
+      </form>`,
+    (hoja) => {
+      hoja.querySelectorAll('[data-tarea]').forEach((b) => b.addEventListener('click', () => {
+        const t = pend.find((x) => x.id === b.dataset.tarea);
+        elegir({ tareaId: t.id, nombre: t.titulo });
+      }));
+      hoja.querySelector('form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const nombre = e.target.elements.otra.value.trim();
+        if (nombre) elegir({ nombre });
+        else e.target.elements.otra.focus();
+      });
+    });
+  }
+
+  /* ---------- Refrescar ---------- */
+
+  let reloj = null;
+  let minuto = new Date().getMinutes();
+
+  function redibujar() {
+    if (Orbita.app.actual !== 'miDia' || Orbita.bloques.editando === 'miDia') return;
+    if (document.getElementById('zona-miDia')) Orbita.bloques.dibujar();
+  }
+
+  // Cuando cambia un dato, se vuelve a dibujar
+  window.addEventListener('orbita:cambio', redibujar);
+
+  function saludo() {
+    const h = new Date().getHours();
+    const s = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
+    const nombre = Orbita.ajustes.valores && Orbita.ajustes.valores.nombre;
+    return nombre ? `${s}, ${esc(nombre)}` : s;
+  }
+
+  Orbita.secciones.miDia = {
+    nombre: 'Mi día',
+    get titulo() { return saludo(); },
+    color: 'acento',
+    dibujar() {
+      return `
+        <button class="boton boton--pastilla anotar" type="button" id="anotar">+ Anotar</button>
+        <div id="zona-miDia"></div>`;
+    },
+    montar() {
+      const zona = document.getElementById('zona-miDia');
+      Orbita.bloques.montar('miDia', zona);
+      Orbita.recuerdos.conectarFoto(zona, 'miDia');
+      document.getElementById('anotar').addEventListener('click', () => Orbita.formularios.abrirMenu());
+
+      // Botones dentro de los bloques (solo fuera del modo Personalizar)
+      zona.addEventListener('click', (e) => {
+        const boton = e.target.closest('[data-hacer]');
+        if (!boton || Orbita.bloques.editando === 'miDia') return;
+        e.stopPropagation();
+        hacer(boton.dataset.hacer);
+      });
+      zona.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('[data-hacer]') && Orbita.bloques.editando !== 'miDia') e.stopPropagation(); // un botón no activa "mantener presionado"
+      }, true);
+
+      // Cada segundo: el reloj del cronómetro. Cada minuto: todo (para "en 40 min")
+      clearInterval(reloj);
+      reloj = setInterval(() => {
+        if (!document.getElementById('zona-miDia')) { clearInterval(reloj); return; }
+        document.querySelectorAll('[data-reloj]').forEach((el) => { el.textContent = A.reloj(Number(el.dataset.reloj)); });
+        const m = new Date().getMinutes();
+        if (m !== minuto) {
+          minuto = m;
+          if (!document.getElementById('fondo-hoja')) redibujar();
+        }
+      }, 1000);
+    }
+  };
+})();
