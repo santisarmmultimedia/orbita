@@ -231,12 +231,6 @@ Orbita.app = {
           <div class="opciones">
             ${temas.map(([id, nombre]) => `<button class="opcion" type="button" data-tema="${id}" aria-pressed="${v.tema === id}">${nombre}</button>`).join('')}
           </div>
-          <span class="etiqueta">Colores</span>
-          <div class="opciones" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
-            ${a.PALETAS.map((p) => `<button class="opcion" type="button" data-paleta="${p.id}" aria-pressed="${v.paleta === p.id}">
-                <span class="puntos">${p.colores.map((c) => `<span style="background: ${c}"></span>`).join('')}</span>${p.nombre}
-              </button>`).join('')}
-          </div>
           <span class="etiqueta">Tamaño de letra</span>
           <div class="opciones">
             ${a.TAMANOS.map((t) => `<button class="opcion" type="button" data-tamano="${t.id}" aria-pressed="${v.tamano === t.id}">
@@ -297,7 +291,6 @@ Orbita.app = {
       zona.querySelector('.perfil__foto').textContent = (e.target.value.trim() || 'S').charAt(0).toUpperCase();
     });
     zona.querySelectorAll('[data-tema]').forEach((b) => b.addEventListener('click', () => this.cambiarAjuste('tema', b.dataset.tema)));
-    zona.querySelectorAll('[data-paleta]').forEach((b) => b.addEventListener('click', () => this.cambiarAjuste('paleta', b.dataset.paleta)));
     zona.querySelectorAll('[data-tamano]').forEach((b) => b.addEventListener('click', () => this.cambiarAjuste('tamano', Number(b.dataset.tamano))));
     zona.querySelectorAll('[data-ajuste]').forEach((b) => b.addEventListener('click', () => this.cambiarAjuste(b.dataset.ajuste, !v[b.dataset.ajuste])));
     // Restablecer: hay que tocar dos veces (igual que en el resto de la app)

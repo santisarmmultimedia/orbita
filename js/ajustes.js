@@ -52,7 +52,6 @@ Orbita.ajustes = {
     const raiz = document.documentElement;
     const modo = this.modoActual();
     const tamano = this.TAMANOS[this.valores.tamano] || this.TAMANOS[0];
-    raiz.dataset.paleta = this.valores.paleta;
     raiz.dataset.modo = modo;
     raiz.dataset.contraste = this.valores.contraste ? 'alto' : 'normal';
     raiz.dataset.animaciones = this.valores.reducir ? 'reducidas' : 'normales';

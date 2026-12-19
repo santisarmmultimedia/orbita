@@ -664,14 +664,15 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 .perfil__correo { margin: 0; font-size: 0.875rem; color: var(--texto-suave); }
 .boton--google span { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #fff; color: #4285f4; font-weight: 800; margin-right: 6px; }
 
-/* ---------- Pantalla de inicio de sesión (como el prototipo, siempre oscura) ---------- */
+/* ---------- Pantalla de inicio de sesión (como el prototipo, con los colores de la app) ---------- */
 .con-inicio, .con-inicio body { overflow: hidden; }
 .inicio {
   position: fixed; inset: 0; z-index: 200; overflow-y: auto;
-  background: #0a0c1b; color: #eef0ff; color-scheme: dark;
+  background: radial-gradient(110% 60% at 50% 0%, color-mix(in srgb, var(--acento) 16%, var(--fondo)), var(--fondo)); color: var(--texto);
   padding: calc(env(safe-area-inset-top) + 40px) 24px calc(env(safe-area-inset-bottom) + 24px);
   animation: inicio-entra .35s ease-out;
 }
+[data-modo="claro"] .inicio__estrellas { display: none; }
 .inicio__estrellas { position: fixed; inset: 0; pointer-events: none; opacity: .7;
   background-image: radial-gradient(1px 1px at 12% 8%, #fff, transparent), radial-gradient(1px 1px at 72% 5%, #fff, transparent),
     radial-gradient(1px 1px at 88% 30%, #cbd5ff, transparent), radial-gradient(1px 1px at 18% 52%, #fff, transparent),
@@ -687,27 +688,22 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 @keyframes inicio-gira { to { transform: rotate(360deg); } }
 [data-animaciones="reducidas"] .inicio, [data-animaciones="reducidas"] .inicio__orbita { animation: none; }
 @media (prefers-reduced-motion: reduce) { .inicio, .inicio__orbita { animation: none; } }
-.inicio__titulo { margin: 0; font-size: 2.3rem; letter-spacing: -0.02em; color: #fff; }
-.inicio__frase { margin: 0; max-width: 30ch; color: #aab0d6; font-size: .95rem; line-height: 1.4; }
-.inicio__google { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; border: 0; border-radius: 14px; background: #fff; color: #1f2333; font: inherit; font-size: 1rem; font-weight: 600; cursor: pointer; }
+.inicio__titulo { margin: 0; font-size: 2.3rem; letter-spacing: -0.02em; color: var(--texto); }
+.inicio__frase { margin: 0; max-width: 30ch; color: var(--texto-suave); font-size: .95rem; line-height: 1.4; }
+.inicio__google { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 48px; border: 1px solid var(--borde); border-radius: 14px; background: #fff; color: #1f2333; font: inherit; font-size: 1rem; font-weight: 600; cursor: pointer; }
 .inicio__google:disabled { opacity: .7; }
-.inicio__division { display: flex; align-items: center; gap: 12px; color: #8a90b8; font-size: .82rem; margin: 6px 0; }
-.inicio__division::before, .inicio__division::after { content: ""; flex: 1; height: 1px; background: #262b45; }
+.inicio__division { display: flex; align-items: center; gap: 12px; color: var(--texto-suave); font-size: .82rem; margin: 6px 0; }
+.inicio__division::before, .inicio__division::after { content: ""; flex: 1; height: 1px; background: var(--borde); }
 .inicio__form { display: grid; gap: 12px; text-align: left; }
-.inicio .campo__texto { color: #eef0ff; font-weight: 700; }
-.inicio .entrada { background: #151a2e; border: 1px solid #262b45; color: #fff; }
-.inicio .entrada::placeholder { color: #7d83a8; }
-.inicio .entrada:focus { border-color: #a78bfa; }
-.inicio__entrar { width: 100%; min-height: 48px; border: 0; border-radius: 14px; background: #8b7cf6; color: #0f0c29; font: inherit; font-size: 1rem; font-weight: 700; cursor: pointer; }
+.inicio .campo__texto { color: var(--texto); font-weight: 700; }
+.inicio .entrada { background: var(--campo); border: 1px solid var(--borde); color: var(--texto); }
+.inicio .entrada::placeholder { color: var(--texto-suave); opacity: .8; }
+.inicio .entrada:focus { border-color: var(--acento); }
+.inicio__entrar { width: 100%; min-height: 48px; border: 0; border-radius: 14px; background: var(--acento); color: var(--sobre-acento); font: inherit; font-size: 1rem; font-weight: 700; cursor: pointer; }
 .inicio__entrar:disabled { opacity: .7; }
-.inicio__error { margin: 0; color: #fda4af; font-size: .88rem; }
+.inicio__error { margin: 0; color: var(--texto); font-size: .88rem; }
 .inicio__error:empty { display: none; }
-.inicio__enlace { background: none; border: 0; padding: 10px; min-height: 44px; color: #c4b5fd; font: inherit; font-size: .9rem; cursor: pointer; }
+.inicio__enlace { background: none; border: 0; padding: 10px; min-height: 44px; color: var(--acento); font: inherit; font-size: .9rem; cursor: pointer; }
 .inicio__enlace--fuerte { padding: 0 2px; min-height: 0; font-weight: 700; text-decoration: underline; }
-.inicio__cambiar { margin: 8px 0 0; text-align: center; color: #aab0d6; font-size: .92rem; }
-.inicio__sin-cuenta { margin-top: auto; color: #8a90b8; font-size: .85rem; text-decoration: underline; }
-/* En Ajustes el mismo formulario usa los colores de la app */
-.hoja .inicio__entrar { background: var(--acento); color: var(--sobre-acento); }
-.hoja .inicio__enlace { color: var(--texto); }
-.hoja .inicio__cambiar { color: var(--texto-suave); }
-.hoja .inicio__error { color: var(--texto); }
+.inicio__cambiar { margin: 8px 0 0; text-align: center; color: var(--texto-suave); font-size: .92rem; }
+.inicio__sin-cuenta { margin-top: auto; color: var(--texto-suave); font-size: .85rem; text-decoration: underline; }
