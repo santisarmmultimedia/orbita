@@ -15,6 +15,18 @@ Orbita.app = {
 
   iniciar() {
     Orbita.ajustes.cargar();
+    // Cuando cambia la sesión o la nube: foto de arriba y Ajustes al día
+    window.addEventListener('orbita:nube', () => {
+      const boton = document.getElementById('abrir-ajustes');
+      if (boton) boton.innerHTML = this.foto();
+      const estadoNube = document.getElementById('estado-nube');
+      const enAjustes = document.getElementById('contenido-ajustes');
+      if (enAjustes) {
+        const conSesion = Boolean(Orbita.nube && Orbita.nube.usuario);
+        if (conSesion !== Boolean(document.getElementById('cerrar-sesion'))) this.dibujarAjustes();
+        else if (estadoNube) estadoNube.textContent = this.textoNube();
+      }
+    });
     this.actual = Orbita.datos.leer('seccion', 'miDia');
     if (!Orbita.secciones[this.actual]) this.actual = 'miDia';
     this.dibujar();
@@ -55,6 +67,26 @@ Orbita.app = {
     return '✓ Te avisaré de los pagos que vencen hoy o mañana cuando abras la app.';
   },
 
+  // Tu foto de Google si iniciaste sesión; si no, tu inicial
+  foto(clase = '') {
+    const u = Orbita.nube && Orbita.nube.usuario;
+    if (u && u.photoURL) return `<img class="foto-perfil ${clase}" src="${Orbita.esc(u.photoURL)}" alt="" referrerpolicy="no-referrer">`;
+    return Orbita.esc((Orbita.ajustes.valores.nombre || 'S').charAt(0).toUpperCase());
+  },
+
+  // Texto del estado de la nube para Ajustes
+  textoNube() {
+    const n = Orbita.nube;
+    if (!n) return navigator.onLine ? 'Conectando…' : 'Sin internet: la nube se conecta cuando vuelva.';
+    const e = n.estado;
+    if (!e.listo) return 'Conectando…';
+    if (!n.usuario) return 'Inicia sesión para guardar tus datos en la nube y usarlos en otro dispositivo.';
+    if (e.error) return '⚠ ' + e.error;
+    if (e.sincronizando) return '☁ Guardando en la nube…';
+    if (e.pendientes.size) return navigator.onLine ? '☁ Guardando en la nube…' : `Sin internet: ${e.pendientes.size} cambio(s) se suben cuando vuelva.`;
+    return e.ultima ? `☁ Todo guardado en la nube · ${new Date(e.ultima).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : '☁ Conectado a la nube';
+  },
+
   fechaDeHoy() {
     const texto = new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' });
     return texto.charAt(0).toUpperCase() + texto.slice(1);
@@ -68,7 +100,7 @@ Orbita.app = {
           <div class="fecha">${this.fechaDeHoy()}</div>
           <h1 class="titulo-pantalla">${seccion.titulo}</h1>
         </div>
-        <button class="boton boton--redondo boton--principal" type="button" id="abrir-ajustes" aria-label="Abrir ajustes">${Orbita.esc((Orbita.ajustes.valores.nombre || 'S').charAt(0).toUpperCase())}</button>
+        <button class="boton boton--redondo boton--principal" type="button" id="abrir-ajustes" aria-label="Abrir ajustes">${this.foto()}</button>
       </header>
       ${seccion.dibujar()}`;
     document.getElementById('abrir-ajustes').addEventListener('click', () => this.abrirAjustes());
@@ -146,6 +178,7 @@ Orbita.app = {
 
   // Ajustes por apartados: Perfil, Configuración, Datos y Sesión
   dibujarAjustes() {
+    if (!document.getElementById('contenido-ajustes')) return; // la ventana de Ajustes ya no está abierta
     const a = Orbita.ajustes;
     const v = a.valores;
     const temas = [['auto', 'Automático'], ['claro', 'Claro'], ['oscuro', 'Oscuro']];
@@ -156,13 +189,16 @@ Orbita.app = {
         <section class="ajustes__apartado" aria-labelledby="ap-perfil">
           <h3 class="ajustes__titulo" id="ap-perfil">Perfil</h3>
           <div class="perfil">
-            <span class="perfil__foto" aria-hidden="true">${Orbita.esc((v.nombre || 'S').charAt(0).toUpperCase())}</span>
+            <span class="perfil__foto" aria-hidden="true">${this.foto()}</span>
             <label class="campo" style="flex: 1">
               <span class="campo__texto">Tu nombre</span>
               <input class="entrada" id="ajuste-nombre" autocomplete="given-name" value="${Orbita.esc(v.nombre)}" placeholder="¿Cómo te saludo?">
             </label>
           </div>
-          <p class="nota ajustes__pronto">Foto, correo y copia en la nube llegan con el inicio de sesión.</p>
+          ${Orbita.nube && Orbita.nube.usuario
+            ? `<p class="perfil__correo">${Orbita.esc(Orbita.nube.usuario.email || '')}</p>`
+            : `<button class="boton boton--principal boton--google" type="button" id="entrar-google" ${Orbita.nube ? '' : 'disabled'}><span aria-hidden="true">G</span> Iniciar sesión con Google</button>`}
+          <p class="nota ajustes__pronto" id="estado-nube" role="status">${this.textoNube()}</p>
         </section>
 
         <section class="ajustes__apartado" aria-labelledby="ap-config">
@@ -222,8 +258,11 @@ Orbita.app = {
 
         <section class="ajustes__apartado" aria-labelledby="ap-sesion">
           <h3 class="ajustes__titulo" id="ap-sesion">Sesión</h3>
-          <button class="boton" type="button" disabled>Cerrar sesión</button>
-          <p class="nota ajustes__pronto">Llega con el inicio de sesión. Por ahora todo se guarda solo en este celular.</p>
+          ${Orbita.nube && Orbita.nube.usuario ? `
+            <label class="campo campo--fila"><input type="checkbox" class="casilla" id="salir-borrar"><span class="campo__texto">Borrar también los datos de este dispositivo (quedan en la nube)</span></label>
+            <button class="boton boton--peligro" type="button" id="cerrar-sesion">Cerrar sesión</button>`
+          : `<button class="boton" type="button" disabled>Cerrar sesión</button>
+            <p class="nota ajustes__pronto">No has iniciado sesión: todo se guarda solo en este dispositivo.</p>`}
         </section>
       </div>`;
 
@@ -252,6 +291,16 @@ Orbita.app = {
       if (avisosPagos) Orbita.ajustes.cambiar('avisosPagos', true);
       this.dibujarAjustes();
       this.avisar('Apariencia restablecida');
+    });
+    const entrar = document.getElementById('entrar-google');
+    if (entrar) entrar.addEventListener('click', () => { entrar.disabled = true; entrar.textContent = 'Abriendo Google…'; Orbita.nube.entrar().finally(() => this.dibujarAjustes()); });
+    const salir = document.getElementById('cerrar-sesion');
+    if (salir) salir.addEventListener('click', async () => {
+      if (!salir.dataset.seguro) { salir.dataset.seguro = '1'; salir.textContent = 'Toca otra vez para cerrar sesión'; return; }
+      await Orbita.nube.salir(document.getElementById('salir-borrar').checked);
+      this.dibujar();
+      this.dibujarAjustes();
+      this.avisar('Sesión cerrada');
     });
     document.getElementById('avisos-pagos').addEventListener('click', async () => {
       const texto = await this.activarAvisos(!Orbita.ajustes.valores.avisosPagos);

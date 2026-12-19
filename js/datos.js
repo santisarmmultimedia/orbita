@@ -17,12 +17,16 @@ Orbita.datos = {
   guardar(clave, valor) {
     try {
       localStorage.setItem('orbita:' + clave, JSON.stringify(valor));
+      if (Orbita.nube) Orbita.nube.marcar(clave); // se sube a la nube si hay sesión
     } catch (error) {
       console.warn('No se pudo guardar', clave, error);
     }
   },
 
   borrar(clave) {
-    try { localStorage.removeItem('orbita:' + clave); } catch { /* nada */ }
+    try {
+      localStorage.removeItem('orbita:' + clave);
+      if (Orbita.nube) Orbita.nube.marcar(clave);
+    } catch { /* nada */ }
   }
 };

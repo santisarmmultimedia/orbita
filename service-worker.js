@@ -3,7 +3,7 @@
    IMPORTANTE: cada vez que cambies un archivo, sube el número de VERSION
    para que el iPhone descargue la versión nueva. */
 
-const VERSION = 'orbita-v19';
+const VERSION = 'orbita-v20';
 
 const ARCHIVOS = [
   './',
@@ -26,6 +26,7 @@ const ARCHIVOS = [
   'js/secciones/recuerdos.js',
   'js/bienvenida.js',
   'js/app.js',
+  'js/nube.js',
   'iconos/icono-180.png',
   'iconos/icono-192.png',
   'iconos/icono-512.png'
@@ -50,6 +51,15 @@ self.addEventListener('activate', (evento) => {
 // Al pedir un archivo: primero internet (para tener lo más nuevo); si no hay, lo guardado
 self.addEventListener('fetch', (evento) => {
   if (evento.request.method !== 'GET') return;
+  const url = new URL(evento.request.url);
+  // La librería de Firebase: se guarda la primera vez y luego se usa la guardada
+  if (url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/')) {
+    evento.respondWith(caches.open(VERSION).then((cache) => cache.match(evento.request).then((guardado) =>
+      guardado || fetch(evento.request).then((r) => { if (r.ok) cache.put(evento.request, r.clone()); return r; }))));
+    return;
+  }
+  // Lo demás que no es de Órbita (Google, Firebase, fotos de perfil…) pasa directo
+  if (url.origin !== self.location.origin) return;
   evento.respondWith(
     fetch(evento.request, { cache: 'no-cache' }) // siempre pregunta si hay algo nuevo
       .then((respuesta) => {

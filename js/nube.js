@@ -1,0 +1,248 @@
+/* Órbita · nube.js  (se carga como módulo)
+   Inicio de sesión con Google y copia de tus datos en la nube (Firebase).
+   Funciona "primero en el celular": todo se guarda aquí al instante y se sube cuando hay internet.
+   Si usas Órbita en otro dispositivo con la misma cuenta, los cambios llegan solos. */
+
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
+import {
+  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut
+} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
+import {
+  getFirestore, collection, doc, setDoc, deleteDoc, getDocs, onSnapshot
+} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
+
+// Datos públicos del proyecto (no son secretos: la seguridad la ponen las reglas de Firestore)
+const firebaseConfig = {
+  apiKey: 'AIzaSyAGvEGJcB4gI2Jbqiux8u_gniwTbjUy1Uo',
+  authDomain: 'orbita-fd936.firebaseapp.com',
+  projectId: 'orbita-fd936',
+  storageBucket: 'orbita-fd936.firebasestorage.app',
+  messagingSenderId: '11938771584',
+  appId: '1:11938771584:web:31ef575efd2fa965732c65'
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+auth.languageCode = 'es';
+const db = getFirestore(app);
+
+const O = window.Orbita;
+const PREFIJO = 'orbita:';
+// Lo que es solo de este dispositivo no se sube
+const NO_SUBIR = (k) => ['seccion', 'ultima-copia', 'avisados'].includes(k) || k.startsWith('nube-');
+
+// Un nombre para este dispositivo (para no aplicarnos nuestros propios cambios)
+let dispositivo = O.datos.leer('nube-dispositivo', null);
+if (!dispositivo) { dispositivo = Math.random().toString(36).slice(2, 10); O.datos.guardar('nube-dispositivo', dispositivo); }
+
+const estado = {
+  usuario: null,
+  listo: false,            // ya sabemos si hay sesión o no
+  sincronizando: false,
+  ultima: O.datos.leer('nube-ultima', null),
+  error: null,
+  pendientes: new Set(O.datos.leer('nube-pendientes', [])),
+  aplicando: false,        // estamos escribiendo algo que llegó de la nube
+  dejarDeEscuchar: null,
+  temporizador: null
+};
+
+const avisarCambio = () => window.dispatchEvent(new CustomEvent('orbita:nube'));
+const idDoc = (k) => encodeURIComponent(k);
+const guardarPendientes = () => O.datos.guardar('nube-pendientes', [...estado.pendientes]);
+
+// Claves de Órbita que sí se suben
+function clavesLocales() {
+  const lista = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith(PREFIJO) && !NO_SUBIR(k.slice(PREFIJO.length))) lista.push(k.slice(PREFIJO.length));
+  }
+  return lista;
+}
+
+// ¿Este celular tiene datos tuyos de verdad? (no solo ajustes)
+function hayDatosLocales() {
+  return clavesLocales().some((k) => k.startsWith('c:') && (O.datos.leer(k, []) || []).length) || O.almacen.totalCuentas() > 0;
+}
+
+/* ---------- Subir ---------- */
+
+function programarSubida() {
+  clearTimeout(estado.temporizador);
+  estado.temporizador = setTimeout(subirPendientes, 1500);
+}
+
+async function subirPendientes() {
+  if (!estado.usuario || !estado.pendientes.size || !navigator.onLine) return;
+  estado.sincronizando = true; avisarCambio();
+  const uid = estado.usuario.uid;
+  const lista = [...estado.pendientes];
+  try {
+    for (const k of lista) {
+      const valor = localStorage.getItem(PREFIJO + k);
+      const ref = doc(db, 'usuarios', uid, 'datos', idDoc(k));
+      if (valor === null) await deleteDoc(ref);
+      else await setDoc(ref, { clave: k, valor, actualizado: Date.now(), dispositivo });
+      estado.pendientes.delete(k);
+    }
+    estado.ultima = Date.now();
+    O.datos.guardar('nube-ultima', estado.ultima);
+    estado.error = null;
+  } catch (e) {
+    estado.error = 'No se pudo subir. Lo intento de nuevo cuando haya internet.';
+    console.warn('Nube:', e);
+  }
+  guardarPendientes();
+  estado.sincronizando = false; avisarCambio();
+}
+
+// Lo llama datos.js cada vez que guardas algo
+function marcar(clave) {
+  if (estado.aplicando || NO_SUBIR(clave)) return;
+  estado.pendientes.add(clave);
+  guardarPendientes();
+  if (estado.usuario) programarSubida();
+}
+
+/* ---------- Bajar ---------- */
+
+let redibujo = null;
+function redibujar() {
+  clearTimeout(redibujo);
+  redibujo = setTimeout(() => {
+    O.ajustes.cargar();
+    if (document.getElementById('fondo-hoja')) window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'nube' } }));
+    else O.app.dibujar();
+  }, 300);
+}
+
+function aplicar(clave, valor) {
+  estado.aplicando = true;
+  try {
+    if (valor === null) localStorage.removeItem(PREFIJO + clave);
+    else localStorage.setItem(PREFIJO + clave, valor);
+  } finally { estado.aplicando = false; }
+}
+
+function escuchar(uid) {
+  if (estado.dejarDeEscuchar) estado.dejarDeEscuchar();
+  estado.dejarDeEscuchar = onSnapshot(collection(db, 'usuarios', uid, 'datos'), (foto) => {
+    let cambio = false;
+    foto.docChanges().forEach((c) => {
+      const d = c.doc.data();
+      if (!d || NO_SUBIR(d.clave)) return;
+      if (d.dispositivo === dispositivo && c.type !== 'removed') return; // es nuestro propio cambio
+      if (estado.pendientes.has(d.clave)) return;                        // tenemos algo más nuevo sin subir
+      if (c.type === 'removed') aplicar(d.clave, null);
+      else if (localStorage.getItem(PREFIJO + d.clave) !== d.valor) aplicar(d.clave, d.valor);
+      else return;
+      cambio = true;
+    });
+    if (cambio) { estado.ultima = Date.now(); O.datos.guardar('nube-ultima', estado.ultima); redibujar(); avisarCambio(); }
+  }, (e) => { estado.error = 'No se pudo leer la nube.'; console.warn('Nube:', e); avisarCambio(); });
+}
+
+/* ---------- Primera vez con esta cuenta en este dispositivo ---------- */
+
+async function unir(usuario) {
+  const uid = usuario.uid;
+  const yaUnido = O.datos.leer('nube-uid', null) === uid;
+  if (yaUnido) { escuchar(uid); programarSubida(); return; }
+
+  const nube = await getDocs(collection(db, 'usuarios', uid, 'datos'));
+  const docs = nube.docs.map((d) => d.data()).filter((d) => d && !NO_SUBIR(d.clave));
+
+  const subirTodo = () => {
+    clavesLocales().forEach((k) => estado.pendientes.add(k));
+    guardarPendientes();
+    subirPendientes();
+  };
+  const bajarTodo = () => {
+    clavesLocales().forEach((k) => aplicar(k, null));
+    docs.forEach((d) => aplicar(d.clave, d.valor));
+    estado.pendientes.clear(); guardarPendientes();
+    redibujar();
+  };
+  const terminar = () => { O.datos.guardar('nube-uid', uid); escuchar(uid); avisarCambio(); };
+
+  if (!docs.length) { subirTodo(); terminar(); return; }
+  if (!hayDatosLocales()) { bajarTodo(); terminar(); return; }
+
+  // Hay datos en los dos lados: que decida la persona
+  const masNuevo = Math.max(...docs.map((d) => d.actualizado || 0));
+  O.app.abrirHoja('¿Qué datos usamos?', () => `
+    <p style="margin: 0">Ya tienes datos en la nube (guardados el ${new Date(masNuevo).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}) y también en este dispositivo.</p>
+    <button class="boton boton--principal" type="button" data-usar="nube">☁ Usar los de la nube</button>
+    <p class="nota" style="margin: 0">Lo de este dispositivo se reemplaza por lo de la nube.</p>
+    <button class="boton" type="button" data-usar="aqui">📱 Usar los de este dispositivo</button>
+    <p class="nota" style="margin: 0">Lo de la nube se reemplaza por lo de aquí. Si no estás seguro, descarga antes una copia en Ajustes → Datos.</p>`,
+  (hoja) => hoja.querySelectorAll('[data-usar]').forEach((b) => b.addEventListener('click', async () => {
+    O.app.cerrarHoja();
+    if (b.dataset.usar === 'nube') bajarTodo();
+    else {
+      for (const d of docs) if (localStorage.getItem(PREFIJO + d.clave) === null) await deleteDoc(doc(db, 'usuarios', uid, 'datos', idDoc(d.clave)));
+      subirTodo();
+    }
+    terminar();
+    O.app.avisar(b.dataset.usar === 'nube' ? 'Listo: usando tus datos de la nube ☁' : 'Listo: tus datos de aquí quedaron en la nube ☁');
+  })));
+}
+
+/* ---------- Sesión ---------- */
+
+async function entrar() {
+  const proveedor = new GoogleAuthProvider();
+  proveedor.setCustomParameters({ prompt: 'select_account' });
+  try {
+    await signInWithPopup(auth, proveedor);
+  } catch (e) {
+    // En algunos celulares la ventanita no abre: probamos yendo a la página de Google
+    if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/web-storage-unsupported'].includes(e.code)) {
+      await signInWithRedirect(auth, proveedor);
+      return;
+    }
+    if (e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') {
+      estado.error = 'No se pudo iniciar sesión (' + (e.code || 'error') + ').';
+      avisarCambio();
+    }
+  }
+}
+
+// borrarAqui: además borra los datos de este dispositivo (quedan en la nube)
+async function salir(borrarAqui) {
+  await subirPendientes();
+  if (estado.dejarDeEscuchar) estado.dejarDeEscuchar();
+  estado.dejarDeEscuchar = null;
+  await signOut(auth);
+  O.datos.borrar('nube-uid');
+  if (borrarAqui) {
+    clavesLocales().forEach((k) => localStorage.removeItem(PREFIJO + k));
+    location.reload();
+  }
+}
+
+getRedirectResult(auth).catch((e) => { estado.error = 'No se pudo iniciar sesión (' + (e.code || 'error') + ').'; avisarCambio(); });
+
+onAuthStateChanged(auth, (usuario) => {
+  estado.usuario = usuario;
+  estado.listo = true;
+  avisarCambio();
+  if (usuario) {
+    // Si el nombre sigue siendo el de ejemplo, usamos tu primer nombre de Google
+    if ((!O.ajustes.valores.nombre || O.ajustes.valores.nombre === 'Santi') && usuario.displayName && O.datos.leer('nube-uid', null) !== usuario.uid) {
+      O.ajustes.cambiar('nombre', usuario.displayName.split(' ')[0]);
+      O.app.dibujar(); // el saludo de arriba cambia
+    }
+    unir(usuario).catch((e) => { estado.error = 'No se pudo conectar con la nube.'; console.warn('Nube:', e); avisarCambio(); });
+  }
+});
+
+window.addEventListener('online', () => { estado.error = null; subirPendientes(); });
+
+O.nube = {
+  get usuario() { return estado.usuario; },
+  get estado() { return estado; },
+  entrar, salir, marcar, subirAhora: subirPendientes
+};
+avisarCambio();
