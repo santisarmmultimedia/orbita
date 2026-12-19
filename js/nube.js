@@ -5,7 +5,8 @@
 
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import {
-  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut
+  getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
+  createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, updateProfile
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import {
   getFirestore, collection, doc, setDoc, deleteDoc, getDocs, onSnapshot
@@ -211,6 +212,37 @@ async function entrar() {
   }
 }
 
+/* ---------- Con correo y contraseña ---------- */
+// Errores de Firebase en palabras sencillas
+const ERRORES_CORREO = {
+  'auth/invalid-email': 'Ese correo no está bien escrito.',
+  'auth/missing-email': 'Escribe tu correo.',
+  'auth/missing-password': 'Escribe tu contraseña.',
+  'auth/email-already-in-use': 'Ese correo ya tiene cuenta. Toca "Entrar".',
+  'auth/weak-password': 'La contraseña debe tener mínimo 6 caracteres.',
+  'auth/invalid-credential': 'Correo o contraseña incorrectos.',
+  'auth/wrong-password': 'Correo o contraseña incorrectos.',
+  'auth/user-not-found': 'No hay ninguna cuenta con ese correo. Toca "Crear cuenta".',
+  'auth/user-disabled': 'Esta cuenta está desactivada.',
+  'auth/too-many-requests': 'Muchos intentos. Espera unos minutos y vuelve a intentar.',
+  'auth/network-request-failed': 'Sin internet. Revisa tu conexión.',
+  'auth/operation-not-allowed': 'Entrar con correo aún no está activado en Firebase.'
+};
+const conCorreo = async (accion) => {
+  try { await accion(); return { ok: true }; }
+  catch (e) { return { ok: false, error: ERRORES_CORREO[e.code] || 'No se pudo (' + (e.code || 'error') + ').' }; }
+};
+const entrarCorreo = (correo, clave) => conCorreo(() => signInWithEmailAndPassword(auth, correo, clave));
+const crearCuenta = (nombre, correo, clave) => conCorreo(async () => {
+  const r = await createUserWithEmailAndPassword(auth, correo, clave);
+  if (nombre) {
+    await updateProfile(r.user, { displayName: nombre });
+    O.ajustes.cambiar('nombre', nombre.split(' ')[0]);
+    O.app.dibujar();
+  }
+});
+const recuperar = (correo) => conCorreo(() => sendPasswordResetEmail(auth, correo));
+
 // borrarAqui: además borra los datos de este dispositivo (quedan en la nube)
 async function salir(borrarAqui) {
   await subirPendientes();
@@ -245,6 +277,6 @@ window.addEventListener('online', () => { estado.error = null; subirPendientes()
 O.nube = {
   get usuario() { return estado.usuario; },
   get estado() { return estado; },
-  entrar, salir, marcar, subirAhora: subirPendientes
+  entrar, entrarCorreo, crearCuenta, recuperar, salir, marcar, subirAhora: subirPendientes
 };
 avisarCambio();

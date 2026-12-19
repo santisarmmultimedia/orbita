@@ -220,7 +220,8 @@ Orbita.app = {
           </div>
           ${Orbita.nube && Orbita.nube.usuario
             ? `<p class="perfil__correo">${Orbita.esc(Orbita.nube.usuario.email || '')}</p>`
-            : `<button class="boton boton--principal boton--google" type="button" id="entrar-google" ${Orbita.nube ? '' : 'disabled'}><span aria-hidden="true">G</span> Iniciar sesión con Google</button>`}
+            : `<button class="boton boton--principal boton--google" type="button" id="entrar-google" ${Orbita.nube ? '' : 'disabled'}><span aria-hidden="true">G</span> Iniciar sesión con Google</button>
+               <button class="boton" type="button" id="entrar-correo" ${Orbita.nube ? '' : 'disabled'}>✉️ Entrar o crear cuenta con correo</button>`}
           <p class="nota ajustes__pronto" id="estado-nube" role="status">${this.textoNube()}</p>
         </section>
 
@@ -317,6 +318,15 @@ Orbita.app = {
     });
     const entrar = document.getElementById('entrar-google');
     if (entrar) entrar.addEventListener('click', () => { entrar.disabled = true; entrar.textContent = 'Abriendo Google…'; Orbita.nube.entrar().finally(() => this.dibujarAjustes()); });
+    const correo = document.getElementById('entrar-correo');
+    if (correo) correo.addEventListener('click', () => {
+      this.abrirHoja('Entrar con correo', () => '<div id="hoja-correo"></div>', (hoja) => {
+        Orbita.inicio.formularioCorreo(hoja.querySelector('#hoja-correo'), () => {
+          if (document.getElementById('hoja-correo')) this.cerrarHoja();
+          this.avisar('Sesión iniciada');
+        });
+      });
+    });
     const salir = document.getElementById('cerrar-sesion');
     if (salir) salir.addEventListener('click', async () => {
       if (!salir.dataset.seguro) { salir.dataset.seguro = '1'; salir.textContent = 'Toca otra vez para cerrar sesión'; return; }

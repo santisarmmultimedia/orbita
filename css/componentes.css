@@ -693,3 +693,7 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 .inicio__error:empty { display: none; }
 .inicio__sin-cuenta { background: none; border: 0; color: var(--texto); font: inherit; font-weight: 600; text-decoration: underline; padding: 12px; min-height: 44px; cursor: pointer; }
 .inicio__nota { margin: 0; }
+.inicio__pestanas { flex: none; margin-bottom: 12px; }
+.inicio__pestanas button[aria-selected="true"] { background: var(--acento); color: var(--sobre-acento); }
+.inicio__form { display: grid; gap: 10px; text-align: left; }
+.inicio__form .inicio__sin-cuenta { text-align: center; }
