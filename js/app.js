@@ -18,6 +18,7 @@ Orbita.app = {
     ['scroll', 'touchmove', 'wheel'].forEach((t) => window.addEventListener(t, () => { this.ultimoMovimiento = Date.now(); }, { passive: true }));
     // Cuando cambia la sesión o la nube: foto de arriba y Ajustes al día
     window.addEventListener('orbita:nube', () => {
+      if (Orbita.inicio) Orbita.inicio.alCambiarNube();
       const boton = document.getElementById('abrir-ajustes');
       if (boton) boton.innerHTML = this.foto();
       const estadoNube = document.getElementById('estado-nube');
@@ -34,7 +35,9 @@ Orbita.app = {
     this.registrarServiceWorker();
     this.revisarPagos();
     setInterval(() => this.revisarPagos(), 30 * 60 * 1000); // cada 30 min mientras la app está abierta
-    if (Orbita.bienvenida) setTimeout(() => Orbita.bienvenida.mostrarSiHaceFalta(), 400);
+    // Primero la pantalla de inicio de sesión; la bienvenida sale cuando entras
+    const conInicio = Orbita.inicio && Orbita.inicio.mostrarSiHaceFalta();
+    if (!conInicio && Orbita.bienvenida) setTimeout(() => Orbita.bienvenida.mostrarSiHaceFalta(), 400);
   },
 
   /* ---------- Avisos de pagos (notificaciones) ---------- */

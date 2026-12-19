@@ -7,7 +7,7 @@ window.Orbita = window.Orbita || {};
 Orbita.bienvenida = {
   // Solo si nunca se vio y la app está vacía
   mostrarSiHaceFalta() {
-    if (Orbita.datos.leer('bienvenida', false)) return;
+    if (Orbita.datos.leer('bienvenida', false) || (Orbita.inicio && Orbita.inicio.visible())) return;
     const A = Orbita.almacen;
     const vacia = !['ingresos', 'gastos', 'clases', 'eventos', 'tareas', 'pagos', 'recuerdos'].some((c) => A.todos(c).length);
     if (!vacia || document.getElementById('fondo-hoja')) return;
