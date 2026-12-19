@@ -7,7 +7,7 @@ window.Orbita = window.Orbita || {};
 Orbita.formularios = {
   TIPOS: {
     tarea: {
-      titulo: 'Nueva tarea', coleccion: 'tareas', icono: '✓',
+      titulo: 'Nueva tarea', coleccion: 'tareas', icono: 'check',
       campos: [
         { id: 'titulo', texto: '¿Qué tienes que hacer?', tipo: 'texto', obligatorio: true, ejemplo: 'Trabajo de Animación 3D' },
         { id: 'fecha', texto: 'Para cuándo (opcional)', tipo: 'fecha' },
@@ -15,7 +15,7 @@ Orbita.formularios = {
       ]
     },
     gasto: {
-      titulo: 'Nuevo gasto', coleccion: 'gastos', icono: '$',
+      titulo: 'Nuevo gasto', coleccion: 'gastos', icono: 'moneda',
       campos: [
         { id: 'descripcion', texto: '¿En qué?', tipo: 'texto', obligatorio: true, ejemplo: 'Almuerzo' },
         { id: 'monto', texto: '¿Cuánto?', tipo: 'dinero', obligatorio: true },
@@ -24,7 +24,7 @@ Orbita.formularios = {
       ]
     },
     pago: {
-      titulo: 'Nueva deuda', coleccion: 'pagos', icono: '⏰',
+      titulo: 'Nueva deuda', coleccion: 'pagos', icono: 'reloj',
       campos: [
         { id: 'nombre', texto: '¿Qué debes o tienes que pagar?', tipo: 'texto', obligatorio: true, ejemplo: 'Préstamo a Juan, plan celular…' },
         { id: 'monto', texto: '¿Cuánto?', tipo: 'dinero', obligatorio: true },
@@ -33,7 +33,7 @@ Orbita.formularios = {
       ]
     },
     evento: {
-      titulo: 'Nuevo evento', coleccion: 'eventos', icono: '★',
+      titulo: 'Nuevo evento', coleccion: 'eventos', icono: 'calendario',
       campos: [
         { id: 'titulo', texto: '¿Qué es?', tipo: 'texto', obligatorio: true, ejemplo: 'Salida con amigos' },
         { id: 'tipo', texto: 'Tipo', tipo: 'elegir', opciones: [['salida', 'Salida'], ['cita', 'Cita'], ['reunion', 'Reunión'], ['trabajo', 'Trabajo'], ['otro', 'Otro']] },
@@ -43,7 +43,7 @@ Orbita.formularios = {
       ]
     },
     clase: {
-      titulo: 'Nueva clase', coleccion: 'clases', icono: '▦',
+      titulo: 'Nueva clase', coleccion: 'clases', icono: 'clase',
       campos: [
         { id: 'nombre', texto: 'Materia', tipo: 'texto', obligatorio: true, ejemplo: 'Animación 3D' },
         { id: 'dias', texto: 'Días', tipo: 'dias', obligatorio: true },
@@ -53,7 +53,7 @@ Orbita.formularios = {
       ]
     },
     meta: {
-      titulo: 'Nueva meta', coleccion: 'metas', icono: '◎',
+      titulo: 'Nueva meta', coleccion: 'metas', icono: 'meta',
       campos: [
         { id: 'tipo', texto: '¿Qué es?', tipo: 'elegir', opciones: [['compra', 'Comprar algo'], ['ahorro', 'Ahorrar para algo']] },
         { id: 'nombre', texto: '¿Para qué?', tipo: 'texto', obligatorio: true, ejemplo: 'Audífonos, viaje, matrícula…' },
@@ -69,7 +69,7 @@ Orbita.formularios = {
     Orbita.app.abrirHoja('Anotar', () => `
       <div class="opciones" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
         ${orden.map((t) => `<button class="opcion" type="button" data-tipo="${t}" style="min-height: 84px">
-          <span style="font-size: 1.25rem; font-weight: 800; color: var(--acento)" aria-hidden="true">${this.TIPOS[t].icono}</span>
+          <span style="font-size: 1.25rem; font-weight: 800; color: var(--acento)" aria-hidden="true">${Orbita.icono(this.TIPOS[t].icono, 22)}</span>
           ${this.TIPOS[t].titulo.replace(/^Nuev[oa] /, '').replace(/^./, (c) => c.toUpperCase())}
         </button>`).join('')}
       </div>`,

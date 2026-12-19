@@ -217,7 +217,7 @@ Orbita.secciones = Orbita.secciones || {};
       contenido = '<p class="nota">Todavía no has puesto etiquetas ni personas. Toca una foto y luego Editar.</p>';
     } else {
       const [campo, valor] = estado.filtro;
-      contenido = `<div class="chips chips--fila">${filtros.map(([c, v, n]) => `<button class="chip" type="button" data-filtro="${c}|${esc(v)}" aria-pressed="${c === campo && v === valor}">${c === 'personas' ? '☺ ' : ''}${esc(v)} <small>${n}</small></button>`).join('')}</div>
+      contenido = `<div class="chips chips--fila">${filtros.map(([c, v, n]) => `<button class="chip" type="button" data-filtro="${c}|${esc(v)}" aria-pressed="${c === campo && v === valor}">${c === 'personas' ? Orbita.icono('persona', 14) + ' ' : ''}${esc(v)} <small>${n}</small></button>`).join('')}</div>
         ${cuadricula(lista.filter((r) => (r[campo] || []).includes(valor)))}`;
     }
     return `

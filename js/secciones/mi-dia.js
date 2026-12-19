@@ -62,7 +62,7 @@ Orbita.secciones = Orbita.secciones || {};
       etiqueta: 'Tienes en total',
       valor: A.dinero(total),
       valorCorto: A.dineroCorto(total),
-      sub: pendientes ? `🏦 ${pendientes} pendiente${pendientes > 1 ? 's' : ''} en tu banco` : `Ahorro: ${A.dineroCorto(b.ahorro)}`,
+      sub: pendientes ? `${Orbita.icono('banco', 14)} ${pendientes} pendiente${pendientes > 1 ? 's' : ''} en tu banco` : `Ahorro: ${A.dineroCorto(b.ahorro)}`,
       lista: A.BOLSILLOS.filter((x) => b[x.id]).map((x) => [x.nombre, A.dinero(b[x.id])]),
       grafica: {
         serie, etiquetas: letras(),

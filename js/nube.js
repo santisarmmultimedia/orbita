@@ -176,9 +176,9 @@ async function unir(usuario) {
   const masNuevo = Math.max(...docs.map((d) => d.actualizado || 0));
   O.app.abrirHoja('¿Qué datos usamos?', () => `
     <p style="margin: 0">Ya tienes datos en la nube (guardados el ${new Date(masNuevo).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' })}) y también en este dispositivo.</p>
-    <button class="boton boton--principal" type="button" data-usar="nube">☁ Usar los de la nube</button>
+    <button class="boton boton--principal" type="button" data-usar="nube">${O.icono('nube')} Usar los de la nube</button>
     <p class="nota" style="margin: 0">Lo de este dispositivo se reemplaza por lo de la nube.</p>
-    <button class="boton" type="button" data-usar="aqui">📱 Usar los de este dispositivo</button>
+    <button class="boton" type="button" data-usar="aqui">${O.icono('celular')} Usar los de este dispositivo</button>
     <p class="nota" style="margin: 0">Lo de la nube se reemplaza por lo de aquí. Si no estás seguro, descarga antes una copia en Ajustes → Datos.</p>`,
   (hoja) => hoja.querySelectorAll('[data-usar]').forEach((b) => b.addEventListener('click', async () => {
     O.app.cerrarHoja();
@@ -188,7 +188,7 @@ async function unir(usuario) {
       subirTodo();
     }
     terminar();
-    O.app.avisar(b.dataset.usar === 'nube' ? 'Listo: usando tus datos de la nube ☁' : 'Listo: tus datos de aquí quedaron en la nube ☁');
+    O.app.avisar(b.dataset.usar === 'nube' ? 'Listo: usando tus datos de la nube' : 'Listo: tus datos de aquí quedaron en la nube');
   })));
 }
 

@@ -68,7 +68,7 @@ Orbita.app = {
     if (permiso !== 'granted') return 'No diste permiso. Puedes activarlo en los ajustes de tu celular → Notificaciones.';
     Orbita.ajustes.cambiar('avisosPagos', true);
     this.revisarPagos();
-    return '✓ Te avisaré de los pagos que vencen hoy o mañana cuando abras la app.';
+    return 'Te avisaré de los pagos que vencen hoy o mañana cuando abras la app.';
   },
 
   // Tu foto de Google si iniciaste sesión; si no, tu inicial
@@ -85,10 +85,10 @@ Orbita.app = {
     const e = n.estado;
     if (!e.listo) return 'Conectando…';
     if (!n.usuario) return 'Inicia sesión para guardar tus datos en la nube y usarlos en otro dispositivo.';
-    if (e.error) return '⚠ ' + e.error;
-    if (e.sincronizando) return '☁ Guardando en la nube…';
-    if (e.pendientes.size) return navigator.onLine ? '☁ Guardando en la nube…' : `Sin internet: ${e.pendientes.size} cambio(s) se suben cuando vuelva.`;
-    return e.ultima ? `☁ Todo guardado en la nube · ${new Date(e.ultima).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : '☁ Conectado a la nube';
+    if (e.error) return e.error;
+    if (e.sincronizando) return 'Guardando en la nube…';
+    if (e.pendientes.size) return navigator.onLine ? 'Guardando en la nube…' : `Sin internet: ${e.pendientes.size} cambio(s) se suben cuando vuelva.`;
+    return e.ultima ? `Todo guardado en la nube · ${new Date(e.ultima).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : 'Conectado a la nube';
   },
 
   fechaDeHoy() {
@@ -160,7 +160,7 @@ Orbita.app = {
         <section class="hoja" role="dialog" aria-modal="true" aria-labelledby="titulo-hoja">
           <div class="hoja__titulo">
             <h2 id="titulo-hoja">${titulo}</h2>
-            <button class="boton boton--redondo" type="button" id="cerrar-hoja" aria-label="Cerrar">✕</button>
+            <button class="boton boton--redondo" type="button" id="cerrar-hoja" aria-label="Cerrar">${Orbita.icono('x')}</button>
           </div>
           <div class="hoja__contenido" id="contenido-hoja">${contenido()}</div>
         </section>
@@ -221,7 +221,7 @@ Orbita.app = {
           ${Orbita.nube && Orbita.nube.usuario
             ? `<p class="perfil__correo">${Orbita.esc(Orbita.nube.usuario.email || '')}</p>`
             : `<button class="boton boton--principal boton--google" type="button" id="entrar-google" ${Orbita.nube ? '' : 'disabled'}><span aria-hidden="true">G</span> Iniciar sesión con Google</button>
-               <button class="boton" type="button" id="entrar-correo" ${Orbita.nube ? '' : 'disabled'}>✉️ Entrar o crear cuenta con correo</button>`}
+               <button class="boton" type="button" id="entrar-correo" ${Orbita.nube ? '' : 'disabled'}>${Orbita.icono('sobre')} Entrar o crear cuenta con correo</button>`}
           <p class="nota ajustes__pronto" id="estado-nube" role="status">${this.textoNube()}</p>
         </section>
 
@@ -248,7 +248,7 @@ Orbita.app = {
           </div>
           <span class="etiqueta">Privacidad y avisos</span>
           <div class="fila">
-            <div class="fila__texto"><strong>Ocultar montos</strong><span class="nota">Muestra $ ••••• en vez de tu dinero (también con el 👁 en Finanzas)</span></div>
+            <div class="fila__texto"><strong>Ocultar montos</strong><span class="nota">Muestra $ ••••• en vez de tu dinero (también con el ojo en Finanzas)</span></div>
             <button class="interruptor" type="button" role="switch" data-ajuste="ocultarMontos" aria-checked="${v.ocultarMontos}" aria-label="Ocultar montos"></button>
           </div>
           <div class="fila">
@@ -268,8 +268,8 @@ Orbita.app = {
             <span class="nota">Tus datos viven solo en este celular. Descarga una copia de vez en cuando y guárdala (en Archivos, Drive o tu correo).</span></div>
           <label class="campo campo--fila"><input type="checkbox" class="casilla" id="copia-fotos"><span class="campo__texto">Incluir fotos (el archivo pesa más)</span></label>
           <div class="opciones" style="grid-template-columns: 1fr 1fr">
-            <button class="boton boton--principal" type="button" id="exportar">⬇ Descargar copia</button>
-            <button class="boton" type="button" id="importar">⬆ Cargar copia</button>
+            <button class="boton boton--principal" type="button" id="exportar">${Orbita.icono('descargar')} Descargar copia</button>
+            <button class="boton" type="button" id="importar">${Orbita.icono('subir')} Cargar copia</button>
           </div>
           <p class="nota" id="estado-copia" role="status" style="margin: 0"></p>
         </section>
@@ -377,7 +377,7 @@ Orbita.app = {
     enlace.remove();
     setTimeout(() => URL.revokeObjectURL(enlace.href), 5000);
     Orbita.datos.guardar('ultima-copia', Orbita.almacen.fecha());
-    estado.textContent = `✓ Copia descargada (${Math.round(archivo.size / 1024)} KB).`;
+    estado.textContent = `Copia descargada (${Math.round(archivo.size / 1024)} KB).`;
   },
 
   importarCopia() {
@@ -391,7 +391,7 @@ Orbita.app = {
       let copia;
       try { copia = JSON.parse(await archivo.text()); } catch { copia = null; }
       if (!copia || copia.app !== 'orbita' || typeof copia.datos !== 'object') {
-        estado.textContent = '⚠ Ese archivo no es una copia de Órbita.';
+        estado.textContent = 'Ese archivo no es una copia de Órbita.';
         return;
       }
       const boton = document.getElementById('importar');

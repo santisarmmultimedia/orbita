@@ -114,7 +114,7 @@ Orbita.secciones = Orbita.secciones || {};
         <strong>${nombreDia(estado.dia)}</strong>
         <span class="nota">${libres.length ? 'Libre: ' + A.minutos(libres.reduce((a, l) => a + l.minutos, 0)) : estado.dia < A.fecha() ? 'Ya pasó' : 'Sin huecos libres'}</span>
       </div>
-      ${entregas.length ? `<div class="linea__entregas">${entregas.map((t) => `<span>⚑ Entrega: ${esc(t.titulo)}</span>`).join('')}</div>` : ''}
+      ${entregas.length ? `<div class="linea__entregas">${entregas.map((t) => `<span>${Orbita.icono('bandera', 14)} Entrega: ${esc(t.titulo)}</span>`).join('')}</div>` : ''}
       ${filas.length ? `<ol class="linea">
         ${filas.map((f) => f.libre
           ? `<li class="linea__libre"><span class="linea__hora">${A.hora(f.libre.inicio)}</span><span>Libre · ${A.minutos(f.libre.minutos)}</span></li>`
@@ -235,11 +235,11 @@ Orbita.secciones = Orbita.secciones || {};
         ${pend.length ? `<ul class="tareas">${pend.map((t) => `<li>
           <button type="button" class="b__check" data-hecha="${t.id}" aria-label="Marcar como hecha: ${esc(t.titulo)}"></button>
           <button type="button" class="tareas__info" data-editar="${t.id}" aria-label="Editar ${esc(t.titulo)}">
-            <strong>${esc(t.titulo)}</strong><small>${t.fecha ? 'Para ' + A.cuando(t.fecha) : 'Sin fecha'} · ${A.minutos(t.duracion || 60)}${planeadas.has(t.id) ? ' · ✓ planeada' : ''}</small></button>
+            <strong>${esc(t.titulo)}</strong><small>${t.fecha ? 'Para ' + A.cuando(t.fecha) : 'Sin fecha'} · ${A.minutos(t.duracion || 60)}${planeadas.has(t.id) ? ' · planeada' : ''}</small></button>
           ${planeadas.has(t.id) ? '' : `<button type="button" class="boton boton--pastilla" data-planear="${t.id}">Planear</button>`}
-        </li>`).join('')}</ul>` : '<p class="nota">No tienes pendientes. ✓</p>'}
+        </li>`).join('')}</ul>` : '<p class="nota">No tienes pendientes.</p>'}
         ${hechas.length ? `<h4 class="mov__dia">Hechas hace poco</h4><ul class="tareas">${hechas.map((t) => `<li class="tareas--hecha">
-          <button type="button" class="b__check b__check--hecha" data-deshacer="${t.id}" aria-label="Volver a pendiente: ${esc(t.titulo)}">✓</button>
+          <button type="button" class="b__check b__check--hecha" data-deshacer="${t.id}" aria-label="Volver a pendiente: ${esc(t.titulo)}">${Orbita.icono('check', 16)}</button>
           <span class="tareas__info"><strong>${esc(t.titulo)}</strong><small>Hecha ${t.hechaEn ? A.cuando(t.hechaEn) : ''}</small></span></li>`).join('')}</ul>` : ''}`;
       hoja.querySelector('[data-nueva]').addEventListener('click', () => Orbita.formularios.abrir('tarea'));
       hoja.querySelectorAll('[data-hecha]').forEach((b) => b.addEventListener('click', () => { A.marcarHecha(b.dataset.hecha); pintar(hoja); }));
@@ -267,7 +267,7 @@ Orbita.secciones = Orbita.secciones || {};
       etiqueta: 'Pendientes',
       valor: pend.length ? (pend.length === 1 ? '1 tarea' : `${pend.length} tareas`) : '¡Al día!',
       sub: pend.length ? `Unas ${A.minutos(minutos * A.factorTiempo().factor)} de trabajo` : 'No tienes pendientes',
-      lista: pend.map((t) => [esc(t.titulo) + (planeadas.has(t.id) ? ' ✓' : ''), t.fecha ? A.cuando(t.fecha) : '', 'hecha:' + t.id]),
+      lista: pend.map((t) => [esc(t.titulo) + (planeadas.has(t.id) ? ' · planeada' : ''), t.fecha ? A.cuando(t.fecha) : '', 'hecha:' + t.id]),
       acciones: [sinPlan ? { texto: 'Planear ' + esc(sinPlan.titulo), hacer: 'planear:' + sinPlan.id } : { texto: '+ Tarea', hacer: 'nuevo:tarea' }, { texto: 'Ver todas', hacer: 'tareas' }],
       grafica: {
         serie: pend.map((t) => t.duracion || 60),

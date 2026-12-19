@@ -489,7 +489,7 @@ Orbita.bloques = {
   // datos: { color: 'agenda|finanzas|musica|recuerdos|suave|normal', etiqueta, valor, valorCorto, sub, lista: [[texto, dato]] }
   // datos.grafica (opcional): ver graficas.js. graf = tipo elegido por ti ('' = automático)
   // datos.vacio: { texto, boton, hacer } → bloque sin datos con un botón para agregarlos
-  // datos.acciones: [{ texto, hacer }] → botones abajo · lista: [texto, dato, hacer] → hacer pone un ✓ para marcar
+  // datos.acciones: [{ texto, hacer }] → botones abajo · lista: [texto, dato, hacer] → hacer pone un chulo para marcar
   tarjeta(datos, tam, graf) {
     const color = datos.color || 'normal';
     const boton = (a, extra = '') => `<button class="b__accion ${extra}" type="button" data-hacer="${a.hacer}">${a.texto}</button>`;

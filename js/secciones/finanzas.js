@@ -53,7 +53,7 @@ Orbita.secciones = Orbita.secciones || {};
       valor: A.dinero(d.total),
       valorCorto: A.dineroCorto(d.total),
       sub: `Apartado ${A.dineroCorto(d.apartado)} · falta ${A.dineroCorto(d.falta)}`,
-      lista: d.lista.map((p) => [esc(p.nombre) + ' · ' + A.cuando(p.fecha), p.falta ? 'falta ' + A.dineroCorto(p.falta) : '✓']),
+      lista: d.lista.map((p) => [esc(p.nombre) + ' · ' + A.cuando(p.fecha), p.falta ? 'falta ' + A.dineroCorto(p.falta) : 'listo']),
       acciones: [{ texto: '+ Deuda', hacer: 'nuevo:pago' }],
       grafica: {
         serie: d.lista.map((p) => p.monto),
@@ -152,7 +152,7 @@ Orbita.secciones = Orbita.secciones || {};
     if (acciones.length < 2) acciones.push({ texto: '+ Meta', hacer: 'nuevo:meta' });
     return {
       color: 'recuerdos',
-      etiqueta: idea ? `💡 ${A.dineroCorto(idea.libre)} libres` : 'Metas',
+      etiqueta: idea ? `${A.dineroCorto(idea.libre)} libres` : 'Metas',
       valor: esc(primera.nombre),
       sub: `${A.dinero(Math.min(primera.ahorrado, primera.precio))} de ${A.dinero(primera.precio)}${primera.fecha ? ' · ' + A.fechaCorta(primera.fecha) : ''}`,
       lista: conPct.map((m) => [esc(m.nombre) + (m.tipo === 'ahorro' ? ' · ahorro' : ''), Math.round(m.pct * 100) + ' %']),
@@ -307,7 +307,7 @@ Orbita.secciones = Orbita.secciones || {};
     if (!deuda) return;
     const antes = A.foto();
     A.marcarPagado(id);
-    Orbita.app.avisar(`${deuda.nombre}: pagado ✓${deuda.mensual ? ' Pasó al otro mes.' : ''}`, {
+    Orbita.app.avisar(`${deuda.nombre}: pagado.${deuda.mensual ? ' Pasó al otro mes.' : ''}`, {
       texto: 'Deshacer',
       alTocar: () => { A.restaurar(antes); Orbita.app.avisar('Listo, quedó como antes.'); }
     });
@@ -331,7 +331,7 @@ Orbita.secciones = Orbita.secciones || {};
 
   /* ---------- Tu dinero: historial, bolsillos y deudas ---------- */
 
-  const ICONOS = { entro: '↓', salio: '↑', pago: '✓', movio: '⇄' };
+  const ICONOS = { entro: Orbita.icono('entra', 16), salio: Orbita.icono('sale', 16), pago: Orbita.icono('check', 16), movio: Orbita.icono('mover', 16) };
   const nombreBolsillo = (id) => (A.BOLSILLOS.find((x) => x.id === id) || { nombre: id }).nombre;
   const estadoDinero = { pestana: 'historial', filtro: 'todo', bolsillo: null };
 
@@ -366,8 +366,8 @@ Orbita.secciones = Orbita.secciones || {};
     const f = estadoDinero.filtro;
     const lista = A.historial().filter((m) => f === 'todo' || m.tipo === f || (f === 'salio' && m.tipo === 'pago'));
     return `<div class="opciones" style="grid-template-columns: 1fr 1fr">
-        <button class="boton" type="button" data-resumen="0">📊 Este mes</button>
-        <button class="boton" type="button" data-resumen="1">📊 Mes pasado</button>
+        <button class="boton" type="button" data-resumen="0">${Orbita.icono('grafica')} Este mes</button>
+        <button class="boton" type="button" data-resumen="1">${Orbita.icono('grafica')} Mes pasado</button>
       </div>
       <div class="chips chips--fila">${filtros.map(([id, n]) => `<button class="chip" type="button" data-filtro-mov="${id}" aria-pressed="${f === id}">${n}</button>`).join('')}</div>
       <p class="nota" style="margin: 0">Toca un movimiento para verlo, corregirlo o borrarlo.</p>
@@ -384,8 +384,8 @@ Orbita.secciones = Orbita.secciones || {};
         ${listaPorDia(lista, id)}`;
     }
     return `<div class="opciones" style="grid-template-columns: 1fr 1fr">
-        <button class="boton boton--principal" type="button" data-mover>⇄ Mover</button>
-        <button class="boton" type="button" data-ajustar>⚙ Reparto y colchón</button>
+        <button class="boton boton--principal" type="button" data-mover>${Orbita.icono('mover')} Mover</button>
+        <button class="boton" type="button" data-ajustar>${Orbita.icono('ajustes')} Reparto y colchón</button>
       </div>
       <ul class="bolsillos">${A.BOLSILLOS.map((x) => `<li><button type="button" data-bolsillo="${x.id}">
         <span>${x.nombre}</span><strong>${A.dinero(b[x.id])}</strong><span aria-hidden="true">›</span></button></li>`).join('')}</ul>
@@ -398,12 +398,12 @@ Orbita.secciones = Orbita.secciones || {};
     return `<button class="boton boton--principal" type="button" data-nuevo-pago>+ Agregar deuda</button>
       <h4 class="mov__dia">Por pagar · ${A.dinero(d.total)}</h4>
       ${d.lista.length ? `<ul class="fin-lista">${d.lista.map((p) => `<li class="fin-deuda">
-        <span class="fin-deuda__info fin-lista__nombre">${esc(p.nombre)}<small>${p.dias < 0 ? 'Vencida' : A.cuando(p.fecha)} · ${A.fechaCorta(p.fecha)} · ${p.falta ? 'falta ' + A.dineroCorto(p.falta) : '✓ apartado'}</small></span>
+        <span class="fin-deuda__info fin-lista__nombre">${esc(p.nombre)}<small>${p.dias < 0 ? 'Vencida' : A.cuando(p.fecha)} · ${A.fechaCorta(p.fecha)} · ${p.falta ? 'falta ' + A.dineroCorto(p.falta) : 'apartado'}</small></span>
         <strong>${A.dinero(p.monto)}</strong>
         <button type="button" class="boton boton--pastilla fin-deuda__pague" data-pague="${p.id}">Pagué</button>
-      </li>`).join('')}</ul>` : '<p class="nota">No debes nada. ✓</p>'}
+      </li>`).join('')}</ul>` : '<p class="nota">No debes nada.</p>'}
       <h4 class="mov__dia">Ya pagadas</h4>
-      ${pagados.length ? `<ul class="movs">${pagados.map((p) => `<li class="mov mov--pago"><span class="mov__icono" aria-hidden="true">✓</span>
+      ${pagados.length ? `<ul class="movs">${pagados.map((p) => `<li class="mov mov--pago"><span class="mov__icono" aria-hidden="true">${Orbita.icono('check')}</span>
         <span class="mov__texto"><strong>${esc(p.nombre)}</strong><small>Pagada el ${A.fechaCorta(p.fecha)} · vencía el ${A.fechaCorta(p.vencia)}</small></span>
         <strong class="mov__monto">${A.dinero(p.monto)}</strong></li>`).join('')}</ul>` : '<p class="nota">Aquí verás lo que vayas pagando.</p>'}`;
   }
@@ -503,7 +503,7 @@ Orbita.secciones = Orbita.secciones || {};
       const editar = hoja.querySelector('[data-editar]');
       if (editar) editar.addEventListener('click', () => {
         const antes = A.foto();
-        Orbita.formularios.abrir('gasto', () => Orbita.app.avisar('Gasto corregido ✓', { texto: 'Deshacer', alTocar: () => A.restaurar(antes) }), null, {
+        Orbita.formularios.abrir('gasto', () => Orbita.app.avisar('Gasto corregido', { texto: 'Deshacer', alTocar: () => A.restaurar(antes) }), null, {
           titulo: 'Corregir gasto', prefill: gasto, antes: () => A.borrarMovimiento(id)
         });
       });
@@ -513,7 +513,7 @@ Orbita.secciones = Orbita.secciones || {};
         const antes = A.foto();
         Orbita.app.cerrarHoja();
         A.borrarMovimiento(id);
-        Orbita.app.avisar('Borrado ✓', { texto: 'Deshacer', alTocar: () => A.restaurar(antes) });
+        Orbita.app.avisar('Borrado', { texto: 'Deshacer', alTocar: () => A.restaurar(antes) });
       });
     });
   }
@@ -528,7 +528,7 @@ Orbita.secciones = Orbita.secciones || {};
       const p = Math.round(((ahora - antes) / antes) * 100);
       if (!p) return '<small>igual que el mes anterior</small>';
       const sube = p > 0;
-      return `<small class="${sube === malo ? 'fin-rojo' : 'fin-verde'}">${sube ? '↑' : '↓'} ${Math.abs(p)} % que el mes anterior</small>`;
+      return `<small class="${sube === malo ? 'fin-rojo' : 'fin-verde'}">${Orbita.icono(sube ? 'sale' : 'entra', 14)} ${Math.abs(p)} % que el mes anterior</small>`;
     };
     const fila = (n, ahora, antes, malo) => `<div><span>${n}</span><strong>${A.dinero(ahora)}</strong>${comparar(ahora, antes, malo)}</div>`;
     const balance = r.c.entro - r.c.gasto;
@@ -539,7 +539,7 @@ Orbita.secciones = Orbita.secciones || {};
         ${fila('Ahorraste', r.c.ahorro, r.antes.ahorro, false)}
         ${fila('Pagaste', r.c.pagado, r.antes.pagado, false)}
       </div>
-      <p class="fin-aviso ${balance >= 0 ? 'fin-aviso--bien' : 'fin-aviso--rojo'}">${balance >= 0 ? `✓ Te quedaron ${A.dinero(balance)} de lo que entró.` : `⚠ Gastaste ${A.dinero(-balance)} más de lo que entró.`}</p>
+      <p class="fin-aviso ${balance >= 0 ? 'fin-aviso--bien' : 'fin-aviso--rojo'}">${balance >= 0 ? `Te quedaron ${A.dinero(balance)} de lo que entró.` : `Gastaste ${A.dinero(-balance)} más de lo que entró.`}</p>
       ${r.porCategoria.length ? `<h4 class="mov__dia">En qué gastaste</h4>
         <div class="resumen__barras">${r.porCategoria.map(([n, m]) => `<div><span>${n}</span><i style="width: ${(m / r.porCategoria[0][1]) * 100}%"></i><strong>${A.dineroCorto(m)}</strong></div>`).join('')}</div>` : '<p class="nota">No hubo gastos este mes.</p>'}
       <button class="boton" type="button" data-otro-mes>${atras === 0 ? 'Ver el mes pasado' : 'Ver este mes'}</button>`,
@@ -600,7 +600,7 @@ Orbita.secciones = Orbita.secciones || {};
       A.BOLSILLOS.filter((x) => x.propio).forEach((x) => A.cambiarPctBolsillo(x.id, valores[x.id]));
       const n = colchon.value.replace(/\D/g, '');
       A.guardarColchon(n ? Number(n) : null);
-      Orbita.app.avisar('Reparto y colchón guardados ✓');
+      Orbita.app.avisar('Reparto y colchón guardados');
       estadoDinero.pestana = 'bolsillos';
       pintarDinero();
     });
@@ -650,18 +650,18 @@ Orbita.secciones = Orbita.secciones || {};
   function paraHoy() {
     const filas = [];
     const banco = A.pendientesBanco();
-    if (banco.length) filas.push(['🏦', `<strong>${banco.length} ${banco.length === 1 ? 'cosa' : 'cosas'} por hacer en tu banco</strong><small>${esc(banco[0].texto)}${banco.length > 1 ? '…' : ''}</small>`, 'Ver', 'banco']);
+    if (banco.length) filas.push([Orbita.icono('banco', 20), `<strong>${banco.length} ${banco.length === 1 ? 'cosa' : 'cosas'} por hacer en tu banco</strong><small>${esc(banco[0].texto)}${banco.length > 1 ? '…' : ''}</small>`, 'Ver', 'banco']);
     const d = A.estadoDeudas();
-    if (d.faltaUrgente > 0) filas.push(['⚠', `<strong>Te faltan ${A.dinero(d.faltaUrgente)}</strong><small>para lo que vence antes del ${A.fechaCorta(d.proxima.fecha)}</small>`, '', '']);
+    if (d.faltaUrgente > 0) filas.push([Orbita.icono('alerta', 20), `<strong>Te faltan ${A.dinero(d.faltaUrgente)}</strong><small>para lo que vence antes del ${A.fechaCorta(d.proxima.fecha)}</small>`, '', '']);
     const deuda = A.sugerenciaDeuda();
-    if (deuda) filas.push(['💡', `<strong>Aparta ${A.dinero(deuda.monto)} para ${esc(deuda.pago.nombre)}</strong><small>Tienes ${A.dinero(deuda.libre)} libres</small>`, 'Apartar', 'deuda']);
+    if (deuda) filas.push([Orbita.icono('moneda', 20), `<strong>Aparta ${A.dinero(deuda.monto)} para ${esc(deuda.pago.nombre)}</strong><small>Tienes ${A.dinero(deuda.libre)} libres</small>`, 'Apartar', 'deuda']);
     const meta = deuda ? null : A.sugerenciaMeta();
-    if (meta) filas.push(['🎯', `<strong>Aparta ${A.dinero(meta.monto)} para ${esc(meta.meta.nombre)}</strong><small>Tienes ${A.dinero(meta.libre)} libres</small>`, 'Apartar', 'meta:' + meta.meta.id]);
+    if (meta) filas.push([Orbita.icono('meta', 20), `<strong>Aparta ${A.dinero(meta.monto)} para ${esc(meta.meta.nombre)}</strong><small>Tienes ${A.dinero(meta.libre)} libres</small>`, 'Apartar', 'meta:' + meta.meta.id]);
     const ahorro = A.sugerenciaAhorro();
-    if (ahorro) filas.push(['🐷', `<strong>Usa ${A.dinero(ahorro.monto)} de tu ahorro extra</strong><small>para ${esc(ahorro.destino.nombre)} · sobra del colchón</small>`, 'Ver', 'ahorro']);
+    if (ahorro) filas.push([Orbita.icono('alcancia', 20), `<strong>Usa ${A.dinero(ahorro.monto)} de tu ahorro extra</strong><small>para ${esc(ahorro.destino.nombre)} · sobra del colchón</small>`, 'Ver', 'ahorro']);
     const hoy = new Date();
     if (hoy.getDate() <= 7 && Orbita.datos.leer('resumen-visto', '') !== A.fecha().slice(0, 7) && A.cuenta('mes', 1).gasto + A.cuenta('mes', 1).entro > 0) {
-      filas.push(['📊', `<strong>Tu resumen de ${A.resumenMes(1).nombre.split(' ')[0]}</strong><small>Lo que entró, gastaste y ahorraste</small>`, 'Ver', 'resumen']);
+      filas.push([Orbita.icono('grafica', 20), `<strong>Tu resumen de ${A.resumenMes(1).nombre.split(' ')[0]}</strong><small>Lo que entró, gastaste y ahorraste</small>`, 'Ver', 'resumen']);
     }
     if (!filas.length) return '';
     return `<section class="fin-tarjeta para-hoy" aria-labelledby="para-hoy-t">
@@ -694,9 +694,9 @@ Orbita.secciones = Orbita.secciones || {};
         const ul = hoja.querySelector('#lista-banco');
         const estado = (t) => A.hechoBanco(t.ingresoId, t.i);
         ul.innerHTML = tareas.length ? tareas.map((t) => `<li><button type="button" class="banco__item" data-ing="${t.ingresoId}" data-i="${t.i}" aria-pressed="${estado(t)}">
-          <span class="banco__check" aria-hidden="true">${estado(t) ? '✓' : ''}</span>
+          <span class="banco__check" aria-hidden="true">${estado(t) ? Orbita.icono('check', 14) : ''}</span>
           <span>${esc(t.texto)}${!ingresoId && t.de ? `<small>De ${esc(t.de)} · ${A.fechaCorta(t.fecha)}</small>` : ''}</span>
-        </button></li>`).join('') : '<li class="nota">No hay nada pendiente. ✓</li>';
+        </button></li>`).join('') : '<li class="nota">No hay nada pendiente.</li>';
         ul.querySelectorAll('[data-ing]').forEach((b) => b.addEventListener('click', () => {
           A.marcarBanco(b.dataset.ing, Number(b.dataset.i), b.getAttribute('aria-pressed') !== 'true');
           pintar();
@@ -793,7 +793,7 @@ Orbita.secciones = Orbita.secciones || {};
         ${d.lista.map((p) => `<li class="fin-deuda">
           <button type="button" class="fin-deuda__info" data-editar-pago="${p.id}" aria-label="Editar ${esc(p.nombre)}">
             <span class="fin-lista__nombre">${esc(p.nombre)}<small>${p.dias < 0 ? 'Vencida' : A.cuando(p.fecha)} · ${A.fechaCorta(p.fecha)}${p.mensual ? ' · cada mes' : ''}</small></span>
-            <strong>${A.dinero(p.monto)}<small>${p.falta ? 'falta ' + A.dineroCorto(p.falta) : '✓ apartado'}</small></strong>
+            <strong>${A.dinero(p.monto)}<small>${p.falta ? 'falta ' + A.dineroCorto(p.falta) : 'apartado'}</small></strong>
           </button>
           <button type="button" class="boton boton--pastilla fin-deuda__pague" data-pague="${p.id}" aria-label="Marcar ${esc(p.nombre)} como pagada">Pagué</button>
         </li>`).join('')}
@@ -810,7 +810,7 @@ Orbita.secciones = Orbita.secciones || {};
     let comparar = '';
     if (antes.gasto > 0) {
       const cambio = Math.round(((ahora.gasto - antes.gasto) / antes.gasto) * 100);
-      comparar = cambio === 0 ? `Igual que ${nombres[p][1]}` : `${cambio > 0 ? '↑' : '↓'} ${Math.abs(cambio)} % que ${nombres[p][1]}`;
+      comparar = cambio === 0 ? `Igual que ${nombres[p][1]}` : `${Orbita.icono(cambio > 0 ? 'sale' : 'entra', 14)} ${Math.abs(cambio)} % que ${nombres[p][1]}`;
     }
     const porCategoria = A.CATEGORIAS.map((c) => [c.nombre, ahora.gastos.filter((g) => g.categoria === c.id).reduce((a, g) => a + g.monto, 0)])
       .filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]);
@@ -839,15 +839,15 @@ Orbita.secciones = Orbita.secciones || {};
     return `
       <section class="fin-tengo" id="ver-dinero" aria-label="Lo que tengo">
         <span class="fin-tengo__fila"><span class="etiqueta">Lo que tengo</span>
-          <span class="fin-tengo__acciones"><button type="button" class="fin-ojo" id="ojo" aria-pressed="${A.ocultos()}" aria-label="${A.ocultos() ? 'Mostrar montos' : 'Ocultar montos'}">${A.ocultos() ? '🙈' : '👁'}</button><button type="button" class="fin-tengo__ver" id="ver-historial">Historial ›</button></span></span>
+          <span class="fin-tengo__acciones"><button type="button" class="fin-ojo" id="ojo" aria-pressed="${A.ocultos()}" aria-label="${A.ocultos() ? 'Mostrar montos' : 'Ocultar montos'}">${A.ocultos() ? Orbita.icono('ojo-tachado', 20) : Orbita.icono('ojo', 20)}</button><button type="button" class="fin-tengo__ver" id="ver-historial">Historial ›</button></span></span>
         <span class="fin-tengo__total">${A.dinero(total)}</span>
         <div class="fin-cuentas" tabindex="0" role="group" aria-label="Bolsillos (desliza para ver todos)">
           ${A.BOLSILLOS.map((x) => `<div class="fin-cuenta"><span>${x.nombre}</span><strong>${b[x.id] < 0 ? '− ' : ''}${A.dineroCorto(Math.abs(b[x.id]))}</strong></div>`).join('')}
         </div>
       </section>
       <div class="fin-botones">
-        <button class="boton boton--principal fin-boton" type="button" id="llego">↓ Llegó dinero</button>
-        <button class="boton fin-boton" type="button" id="gaste">↑ Gasté</button>
+        <button class="boton boton--principal fin-boton" type="button" id="llego">${Orbita.icono('entra')} Llegó dinero</button>
+        <button class="boton fin-boton" type="button" id="gaste">${Orbita.icono('sale')} Gasté</button>
       </div>
       ${paraHoy()}
       ${tarjetaGastos()}

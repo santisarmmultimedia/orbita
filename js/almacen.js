@@ -132,7 +132,7 @@ Orbita.almacen = {
     return dias > 0 ? `en ${dias} días` : `hace ${-dias} días`;
   },
 
-  // ¿Están ocultos los montos? (botón 👁)
+  // ¿Están ocultos los montos? (botón del ojo)
   ocultos() {
     return Boolean(Orbita.ajustes && Orbita.ajustes.valores && Orbita.ajustes.valores.ocultarMontos);
   },
@@ -696,7 +696,7 @@ Orbita.almacen = {
         id: 'pagos', nombre: nombre('pagos'), monto: paraPagos, minimo: 0, desdeAhorro,
         porque: (porquePagos.length ? 'Para ' + porquePagos.join(' y ') : 'No tienes pagos ni deudas pendientes') +
           (desdeAhorro ? `. Faltaban ${this.dinero(desdeAhorro)}: los tomo de tu ahorro guardado` : '') +
-          (faltaUrgente - paraPagos + paraFuturo - desdeAhorro > 0 ? `. ⚠ Aún faltan ${this.dinero(faltaUrgente - (paraPagos - paraFuturo) - desdeAhorro)} para lo de este mes` : '')
+          (faltaUrgente - paraPagos + paraFuturo - desdeAhorro > 0 ? `. Aún faltan ${this.dinero(faltaUrgente - (paraPagos - paraFuturo) - desdeAhorro)} para lo de este mes` : '')
       }
     ];
     const base = resto;
