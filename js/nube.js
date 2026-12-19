@@ -112,6 +112,8 @@ function redibujar() {
   clearTimeout(redibujo);
   redibujo = setTimeout(() => {
     O.ajustes.cargar();
+    // Si estás moviendo la pantalla, espera a que pares
+    if (O.app.moviendo()) { redibujar(); return; }
     if (document.getElementById('fondo-hoja')) window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'nube' } }));
     else O.app.dibujar();
   }, 300);

@@ -356,7 +356,8 @@ Orbita.secciones = Orbita.secciones || {};
         if (!document.getElementById('zona-miDia')) { clearInterval(reloj); return; }
         document.querySelectorAll('[data-reloj]').forEach((el) => { el.textContent = A.reloj(Number(el.dataset.reloj)); });
         const m = new Date().getMinutes();
-        if (m !== minuto) {
+        // Una vez por minuto (para "en 40 min"), pero nunca mientras mueves la pantalla
+        if (m !== minuto && !Orbita.app.moviendo()) {
           minuto = m;
           if (!document.getElementById('fondo-hoja')) redibujar();
         }

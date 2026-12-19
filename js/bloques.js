@@ -129,6 +129,11 @@ Orbita.bloques = {
   },
 
   dibujar() {
+    if (Orbita.app && Orbita.app.quieto && this.contenedor) Orbita.app.quieto(this.contenedor, () => this.dibujarYa());
+    else this.dibujarYa();
+  },
+
+  dibujarYa() {
     const seccion = this.seccion;
     const catalogo = this.catalogos[seccion] || {};
     const lista = this.leerOrden(seccion);

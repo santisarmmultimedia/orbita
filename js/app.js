@@ -15,6 +15,7 @@ Orbita.app = {
 
   iniciar() {
     Orbita.ajustes.cargar();
+    ['scroll', 'touchmove', 'wheel'].forEach((t) => window.addEventListener(t, () => { this.ultimoMovimiento = Date.now(); }, { passive: true }));
     // Cuando cambia la sesión o la nube: foto de arriba y Ajustes al día
     window.addEventListener('orbita:nube', () => {
       const boton = document.getElementById('abrir-ajustes');
@@ -92,7 +93,26 @@ Orbita.app = {
     return texto.charAt(0).toUpperCase() + texto.slice(1);
   },
 
+  // Vuelve a dibujar sin que la pantalla salte: guarda dónde estabas y el alto, y lo devuelve
+  quieto(elemento, dibujar) {
+    const y = window.scrollY;
+    const alto = elemento.offsetHeight;
+    if (alto) elemento.style.minHeight = alto + 'px';
+    dibujar();
+    window.scrollTo(0, y);
+    requestAnimationFrame(() => { elemento.style.minHeight = ''; window.scrollTo(0, y); });
+  },
+
+  // El usuario está moviendo la pantalla ahora mismo (para no redibujar en ese momento)
+  moviendo() {
+    return Date.now() - (this.ultimoMovimiento || 0) < 2500;
+  },
+
   dibujar() {
+    this.quieto(document.getElementById('app'), () => this.dibujarYa());
+  },
+
+  dibujarYa() {
     const seccion = Orbita.secciones[this.actual];
     document.getElementById('app').innerHTML = `
       <header class="encabezado">
@@ -124,7 +144,7 @@ Orbita.app = {
   irA(id) {
     this.actual = id;
     Orbita.datos.guardar('seccion', id);
-    this.dibujar();
+    this.dibujarYa(); // otra sección: empieza arriba
     window.scrollTo(0, 0);
   },
 
