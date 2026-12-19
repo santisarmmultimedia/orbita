@@ -12,7 +12,8 @@ Orbita.graficas = {
     barras: 'Barras',
     linea: 'Línea',
     area: 'Área',
-    dona: 'Dona'
+    dona: 'Dona',
+    progreso: 'Progreso'
   },
 
   // La que se usa si no eliges ninguna, según el tamaño del bloque
@@ -22,10 +23,25 @@ Orbita.graficas = {
   // Datos para los íconos del menú
   EJEMPLO: { serie: [3, 5, 4, 7, 6, 9], avance: 0.7, partes: [['a', 5], ['b', 3], ['c', 2]] },
 
-  // auto (opcional): la que prefiere ese bloque para cada tamaño, ej. { l: 'dona' }
-  elegir(tam, preferida, auto) {
-    if (this.TIPOS[preferida]) return preferida;
-    return (auto && auto[tam]) || this.POR_TAMANO[tam] || 'barras';
+  // Gráfica fija según el tamaño del bloque (ya no se elige a mano):
+  // delgado → barrita de progreso · pequeño → anillo · mediano → barras
+  // grande → dona si es un reparto, línea si es algo en el tiempo.
+  // Si el bloque no tiene ese tipo de dato, usa la más parecida.
+  elegir(tam, _preferida, _auto, datos) {
+    const d = datos || {};
+    const hay = (k) => d[k] != null && (!Array.isArray(d[k]) || d[k].length > 0);
+    if (tam === 'd') return hay('avance') ? 'progreso' : 'barras';
+    if (tam === 's') return hay('avance') ? 'anillo' : hay('partes') ? 'dona' : 'barras';
+    if (tam === 'm') return hay('serie') ? 'barras' : hay('partes') ? 'dona' : 'anillo';
+    // Grande: si la serie es de los 7 días (algo en el tiempo) → línea; si no, reparto → dona
+    const enElTiempo = hay('serie') && Array.isArray(d.etiquetas) && d.etiquetas.length === 7;
+    if (enElTiempo) return 'linea';
+    return hay('partes') ? 'dona' : hay('serie') ? 'linea' : 'anillo';
+  },
+
+  progreso(datos) {
+    const p = Math.round(this.avance(datos) * 100);
+    return `<div class="g__progreso" aria-hidden="true"><span style="width: ${p}%"></span></div>`;
   },
 
   /* datos: {

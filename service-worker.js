@@ -3,7 +3,7 @@
    IMPORTANTE: cada vez que cambies un archivo, sube el número de VERSION
    para que el iPhone descargue la versión nueva. */
 
-const VERSION = 'orbita-v25';
+const VERSION = 'orbita-v26';
 
 const ARCHIVOS = [
   './',

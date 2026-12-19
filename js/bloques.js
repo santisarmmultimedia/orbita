@@ -411,16 +411,7 @@ Orbita.bloques = {
             ${t.nombre} ${t.cols}×${t.filas}
           </button>`).join('')}
       </div>
-      ${def.dibujar.conGrafica ? `
-      <span class="etiqueta" style="color: var(--acento)">Tipo de gráfica</span>
-      <div class="opciones" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
-        ${[['', 'Automática']].concat(Object.entries(Orbita.graficas.TIPOS)).map(([k, n]) => `
-          <button class="opcion" type="button" data-graf="${k}" aria-pressed="${(actual.graf || '') === k}" style="min-height: 64px; font-size: 0.75rem">
-            ${k ? `<span class="g-icono" aria-hidden="true">${Orbita.graficas.dibujar(Orbita.graficas.EJEMPLO, k, 'icono')}</span>` : '<span class="g-icono g-icono--auto" aria-hidden="true">A</span>'}
-            ${n}
-          </button>`).join('')}
-      </div>
-      <p class="nota" style="margin: -4px 0 0">Automática cambia el estilo según el tamaño del bloque.</p>` : ''}
+      <p class="nota" style="margin: -4px 0 0">La gráfica cambia sola según el tamaño.</p>
       <div class="opciones" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
         <button class="boton" type="button" data-mover="-1">Subir una fila</button>
         <button class="boton" type="button" data-mover="1">Bajar una fila</button>
@@ -428,7 +419,6 @@ Orbita.bloques = {
       <button class="boton boton--peligro" type="button" data-quitar>Quitar bloque</button>`,
     (hoja) => {
       hoja.querySelectorAll('[data-tam]').forEach((b) => b.addEventListener('click', () => { Orbita.app.cerrarHoja(); this.cambiarTamano(id, b.dataset.tam); }));
-      hoja.querySelectorAll('[data-graf]').forEach((b) => b.addEventListener('click', () => { Orbita.app.cerrarHoja(); this.cambiarGrafica(id, b.dataset.graf); }));
       hoja.querySelectorAll('[data-mover]').forEach((b) => b.addEventListener('click', () => { Orbita.app.cerrarHoja(); this.moverFila(id, Number(b.dataset.mover)); }));
       hoja.querySelector('[data-quitar]').addEventListener('click', () => {
         Orbita.app.cerrarHoja();
@@ -517,7 +507,7 @@ Orbita.bloques = {
     const valor = (tam === 's' || tam === 'd') && datos.valorCorto ? datos.valorCorto : datos.valor;
     const acciones = (datos.acciones || []).slice(0, tam === 's' || tam === 'd' ? 1 : 2);
     const g = datos.grafica
-      ? `<div class="b__graf">${Orbita.graficas.dibujar(datos.grafica, Orbita.graficas.elegir(tam, graf, datos.grafica.auto), tam)}</div>`
+      ? `<div class="b__graf">${Orbita.graficas.dibujar(datos.grafica, Orbita.graficas.elegir(tam, graf, datos.grafica.auto, datos.grafica), tam)}</div>`
       : '';
     if (tam === 'd') {
       return `<div class="b b--${color} b--delgado">
