@@ -298,7 +298,7 @@ Orbita.secciones = Orbita.secciones || {};
       grafica: {
         serie: porDia, etiquetas: ['L', 'M', 'M', 'J', 'V', 'S', 'D'],
         avance: total ? hoy / Math.max(...porDia) : 0,
-        partes: A.todos('clases').map((c) => [esc(c.nombre), c.dias.length * (A.aMinutos(c.fin) - A.aMinutos(c.inicio))]),
+        partes: A.todos('clases').map((c) => [esc(c.nombre), A.minutosClase(c)]),
         resumen: `${A.minutos(total)} de clase a la semana`,
         auto: { s: 'barras', l: 'barras' }
       }

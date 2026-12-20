@@ -734,3 +734,14 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 .fin-barras__col span { width: 100%; max-width: 32px; border-radius: 6px; background: color-mix(in srgb, var(--acento) 35%, transparent); }
 .fin-barras__col--hoy span { background: var(--acento); }
 .fin-barras__col small { font-size: 0.6875rem; color: var(--texto-suave); }
+
+/* Horario de clases distinto por día */
+.horario-mismo, .horario-dias { display: grid; gap: 12px; }
+.horario__horas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.horario__dia { margin: 0; padding: 12px; border: 1px solid var(--borde); border-radius: 16px; display: grid; gap: 10px; }
+.horario__dia legend { padding: 0 6px; font-weight: 800; }
+.horario-mismo[hidden], .horario-dias[hidden] { display: none; }
+.horario__mismo { font-weight: 700; }
+/* Días marcados: el día se rellena (el chulito tapaba la letra) */
+.opcion[data-dia][aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); }
+.opcion[data-dia][aria-pressed="true"]::after { display: none; }

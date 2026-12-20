@@ -165,12 +165,23 @@ Orbita.almacen = {
 
   /* ---------- Agenda ---------- */
 
+  // Horario de una clase para un día (puede ser distinto cada día)
+  horarioDe(c, dia) {
+    const h = c.horarios && c.horarios[dia];
+    return h ? { inicio: h.inicio, fin: h.fin, aula: h.aula || '' } : { inicio: c.inicio, fin: c.fin, aula: c.aula };
+  },
+
+  // Minutos de clase a la semana (sumando el horario de cada día)
+  minutosClase(c) {
+    return (c.dias || []).reduce((a, d) => { const h = this.horarioDe(c, d); return a + Math.max(0, this.aMinutos(h.fin) - this.aMinutos(h.inicio)); }, 0);
+  },
+
   // Clases, eventos y tareas planeadas de un día, ordenados por hora
   delDia(fechaTexto) {
     const dia = this.aFecha(fechaTexto).getDay();
     const clases = this.todos('clases')
       .filter((c) => (c.dias || []).includes(dia))
-      .map((c) => ({ tipo: 'clase', coleccion: 'clases', id: c.id, titulo: c.nombre, inicio: c.inicio, fin: c.fin, lugar: c.aula, fecha: fechaTexto }));
+      .map((c) => { const h = this.horarioDe(c, dia); return { tipo: 'clase', coleccion: 'clases', id: c.id, titulo: c.nombre, inicio: h.inicio, fin: h.fin, lugar: h.aula, fecha: fechaTexto }; });
     const eventos = this.todos('eventos')
       .filter((e) => this.ocurreEl(e, fechaTexto))
       .map((e) => ({ tipo: e.tipo || 'otro', coleccion: 'eventos', id: e.id, titulo: e.titulo, inicio: e.hora || '', fin: e.hora ? this.sumarMinutos(e.hora, 60) : '', fecha: fechaTexto }));
