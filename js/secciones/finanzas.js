@@ -652,13 +652,15 @@ Orbita.secciones = Orbita.secciones || {};
     const banco = A.pendientesBanco();
     if (banco.length) filas.push([Orbita.icono('banco', 20), `<strong>${banco.length} ${banco.length === 1 ? 'cosa' : 'cosas'} por hacer en tu banco</strong><small>${esc(banco[0].texto)}${banco.length > 1 ? '…' : ''}</small>`, 'Ver', 'banco']);
     const d = A.estadoDeudas();
-    if (d.faltaUrgente > 0) filas.push([Orbita.icono('alerta', 20), `<strong>Te faltan ${A.dinero(d.faltaUrgente)}</strong><small>para lo que vence antes del ${A.fechaCorta(d.proxima.fecha)}</small>`, '', '']);
+    // Solo avisa que falta si ni con lo libre alcanza (si alcanza, la sugerencia de apartar lo resuelve)
+    if (d.faltaUrgente > Math.max(0, A.bolsillos().libre)) filas.push([Orbita.icono('alerta', 20), `<strong>Te faltan ${A.dinero(d.faltaUrgente)}</strong><small>para lo que vence antes del ${A.fechaCorta(d.proxima.fecha)}</small>`, '', '']);
     const deuda = A.sugerenciaDeuda();
     if (deuda) filas.push([Orbita.icono('moneda', 20), `<strong>Aparta ${A.dinero(deuda.monto)} para ${esc(deuda.pago.nombre)}</strong><small>Tienes ${A.dinero(deuda.libre)} libres</small>`, 'Apartar', 'deuda']);
     const meta = deuda ? null : A.sugerenciaMeta();
     if (meta) filas.push([Orbita.icono('meta', 20), `<strong>Aparta ${A.dinero(meta.monto)} para ${esc(meta.meta.nombre)}</strong><small>Tienes ${A.dinero(meta.libre)} libres</small>`, 'Apartar', 'meta:' + meta.meta.id]);
     const ahorro = A.sugerenciaAhorro();
-    if (ahorro) filas.push([Orbita.icono('alcancia', 20), `<strong>Usa ${A.dinero(ahorro.monto)} de tu ahorro extra</strong><small>para ${esc(ahorro.destino.nombre)} · sobra del colchón</small>`, 'Ver', 'ahorro']);
+    // Si lo libre ya cubre esa deuda, no sugiere usar el ahorro para lo mismo
+    if (ahorro && !(deuda && ahorro.destino.tipo === 'deuda')) filas.push([Orbita.icono('alcancia', 20), `<strong>Usa ${A.dinero(ahorro.monto)} de tu ahorro extra</strong><small>para ${esc(ahorro.destino.nombre)} · sobra del colchón</small>`, 'Ver', 'ahorro']);
     const hoy = new Date();
     if (hoy.getDate() <= 7 && Orbita.datos.leer('resumen-visto', '') !== A.fecha().slice(0, 7) && A.cuenta('mes', 1).gasto + A.cuenta('mes', 1).entro > 0) {
       filas.push([Orbita.icono('grafica', 20), `<strong>Tu resumen de ${A.resumenMes(1).nombre.split(' ')[0]}</strong><small>Lo que entró, gastaste y ahorraste</small>`, 'Ver', 'resumen']);
@@ -801,6 +803,21 @@ Orbita.secciones = Orbita.secciones || {};
     </section>`;
   }
 
+  // Barras de gasto: por día en la semana, por semana en el mes (hoy no lleva)
+  function barrasGasto(p, ahora) {
+    if (p === 'hoy') return '';
+    const hoy = A.fecha();
+    let grupos;
+    if (p === 'semana') {
+      grupos = A.semana().map(({ fecha }, i) => ({ nombre: 'LMMJVSD'[i], es: fecha === hoy, suma: ahora.gastos.filter((g) => g.fecha === fecha).reduce((a, g) => a + g.monto, 0) }));
+    } else {
+      const sem = (f) => Math.floor((Number(f.slice(8, 10)) - 1) / 7);
+      grupos = [0, 1, 2, 3, 4].map((i) => ({ nombre: 'S' + (i + 1), es: sem(hoy) === i, suma: ahora.gastos.filter((g) => sem(g.fecha) === i).reduce((a, g) => a + g.monto, 0) }));
+    }
+    const max = Math.max(...grupos.map((x) => x.suma), 1);
+    return `<div class="fin-barras" role="img" aria-label="Gasto por ${p === 'semana' ? 'día' : 'semana'}">${grupos.map((x) => `<div class="fin-barras__col${x.es ? ' fin-barras__col--hoy' : ''}"><span style="height: ${Math.max(4, Math.round((x.suma / max) * 100))}%"></span><small>${x.nombre}</small></div>`).join('')}</div>`;
+  }
+
   // Tarjeta fija: gastos de hoy, la semana o el mes, comparados con el periodo anterior
   function tarjetaGastos() {
     const p = estado.periodo;
@@ -821,6 +838,7 @@ Orbita.secciones = Orbita.secciones || {};
           ${['hoy', 'semana', 'mes'].map((x) => `<button type="button" role="tab" data-periodo="${x}" aria-selected="${x === p}">${nombres[x][0]}</button>`).join('')}
         </div></div>
       <div class="fin-gasto"><span>Gastaste</span><strong>${A.dinero(ahora.gasto)}</strong>${comparar ? `<small>${comparar}</small>` : ''}</div>
+      ${barrasGasto(p, ahora)}
       <div class="fin-cifras fin-cifras--4">
         <div><span>Entró</span><strong>${A.dineroCorto(ahora.entro)}</strong></div>
         <div><span>Ahorraste</span><strong>${A.dineroCorto(ahora.ahorro)}</strong></div>

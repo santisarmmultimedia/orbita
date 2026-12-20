@@ -20,6 +20,15 @@ Orbita.secciones = Orbita.secciones || {};
 
   /* ---------- Cada bloque ---------- */
 
+  // Qué porcentaje de la clase ya pasó (inicio y fin vienen como '14:00')
+  function avanceClase(p) {
+    const min = (h) => { const [a, b] = String(h).split(':').map(Number); return a * 60 + (b || 0); };
+    const ahora = new Date();
+    const total = min(p.fin) - min(p.inicio);
+    if (!(total > 0)) return 0;
+    return Math.round(Math.min(1, Math.max(0, (ahora.getHours() * 60 + ahora.getMinutes() - min(p.inicio)) / total)) * 100);
+  }
+
   function clase() {
     const prox = A.proximos(3);
     if (!A.todos('clases').length && !prox.length) {
@@ -41,7 +50,7 @@ Orbita.secciones = Orbita.secciones || {};
       color: 'agenda',
       etiqueta: `${tipo} · ${cuando}`,
       valor: esc(p.titulo),
-      sub: horario + (p.lugar ? ' · ' + esc(p.lugar) : ''),
+      sub: horario + (p.lugar ? ' · ' + esc(p.lugar) : '') + (p.enCurso && p.fin ? `<span class="b__avance" aria-hidden="true"><span style="width: ${avanceClase(p)}%"></span></span>` : ''),
       lista: prox.slice(1).map((x) => [
         (x.dentro === 0 ? 'Después: ' : x.dentro === 1 ? 'Mañana: ' : A.DIAS[x.empieza.getDay()] + ': ') + esc(x.titulo),
         A.hora(x.inicio)
@@ -66,9 +75,9 @@ Orbita.secciones = Orbita.secciones || {};
       lista: A.BOLSILLOS.filter((x) => b[x.id]).map((x) => [x.nombre, A.dinero(b[x.id])]),
       grafica: {
         serie, etiquetas: letras(),
-        avance: total / Math.max(...serie, total, 1),
+        avance: total > 0 ? Math.max(0, b.ahorro) / total : 0, // anillo: qué parte de tu dinero es ahorro
         partes: A.BOLSILLOS.filter((x) => b[x.id] > 0).map((x) => [x.nombre, b[x.id]]),
-        resumen: `${A.dinero(total)} en total`
+        resumen: `${A.dinero(total)} en total, ${total > 0 ? Math.round((Math.max(0, b.ahorro) / total) * 100) : 0} % en ahorro`
       }
     };
   }
@@ -82,16 +91,18 @@ Orbita.secciones = Orbita.secciones || {};
     const dias = A.diasEntre(A.fecha(), p.fecha);
     const cuando = dias < 0 ? `Vencido ${A.cuando(p.fecha)}` : dias === 0 ? 'Pago hoy' : dias === 1 ? 'Pago mañana' : `Pago en ${dias} días`;
     const mes = pagos.filter((x) => A.diasEntre(A.fecha(), x.fecha) <= 30);
+    const cob = A.cobertura().find((x) => x.id === p.id) || { falta: p.monto };
+    const apartado = Math.max(0, p.monto - cob.falta);
     return {
       color: dias <= 1 ? 'suave' : 'normal',
       etiqueta: cuando,
       valor: esc(p.nombre),
-      sub: `${A.dinero(p.monto)} · ${A.fechaCorta(p.fecha)}`,
+      sub: `${A.dinero(p.monto)} · ${cob.falta > 0 ? 'falta ' + A.dineroCorto(cob.falta) : 'apartado'}`,
       lista: pagos.slice(1).map((x) => [esc(x.nombre), A.dinero(x.monto)]),
       acciones: [{ texto: 'Ya pagué', hacer: 'pagado:' + p.id }],
       grafica: {
         serie: mes.map((x) => x.monto),
-        avance: Math.max(0, Math.min(1, 1 - dias / 30)),
+        avance: p.monto > 0 ? Math.min(1, apartado / p.monto) : 0, // anillo: cuánto llevas apartado
         partes: mes.map((x) => [esc(x.nombre), x.monto]),
         resumen: `${mes.length} pagos este mes`
       }
@@ -175,7 +186,7 @@ Orbita.secciones = Orbita.secciones || {};
         valor: `<span data-reloj="${c.inicio}" aria-live="off">${A.reloj(c.inicio)}</span>`,
         sub: `Hoy llevas ${A.minutos(hoy)}`,
         lista: porActividad.map(([n, m]) => [esc(n), A.minutos(m)]),
-        acciones: [{ texto: '■ Parar', hacer: 'crono:parar' }],
+        acciones: [{ texto: 'Parar', hacer: 'crono:parar' }],
         grafica
       };
     }
@@ -186,7 +197,7 @@ Orbita.secciones = Orbita.secciones || {};
       valorCorto: A.minutos(hoy),
       sub: c.actividad ? 'En: ' + esc(c.actividad.nombre) : 'Elige en qué vas a trabajar',
       lista: porActividad.map(([n, m]) => [esc(n), A.minutos(m)]),
-      acciones: [{ texto: '▶ Empezar', hacer: 'crono:iniciar' }, { texto: 'Cambiar', hacer: 'crono:elegir' }],
+      acciones: [{ texto: 'Empezar', hacer: 'crono:iniciar' }, { texto: 'Cambiar', hacer: 'crono:elegir' }],
       grafica
     };
   }

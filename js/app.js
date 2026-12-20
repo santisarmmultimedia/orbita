@@ -265,7 +265,7 @@ Orbita.app = {
             <span class="nota">Borra dinero, bolsillos, gastos, ingresos, pagos, deudas y metas${movimientos ? ` (${movimientos} registros)` : ''}. No toca tu Agenda, tus tareas ni tus Recuerdos.</span></div>
           <button class="boton boton--peligro" type="button" id="reiniciar-finanzas" ${movimientos || A.totalCuentas() ? '' : 'disabled'}>Empezar Finanzas de cero</button>
           <div class="fila__texto"><strong>Copia de seguridad</strong>
-            <span class="nota">Tus datos viven solo en este celular. Descarga una copia de vez en cuando y guárdala (en Archivos, Drive o tu correo).</span></div>
+            <span class="nota">${Orbita.nube && Orbita.nube.usuario ? 'Tus datos ya se guardan en la nube (menos las fotos, que quedan en este celular). Una copia extra sirve para guardar también las fotos.' : 'Sin cuenta, tus datos viven solo en este celular. Descarga una copia de vez en cuando y guárdala (en Archivos, Drive o tu correo).'}</span></div>
           <label class="campo campo--fila"><input type="checkbox" class="casilla" id="copia-fotos"><span class="campo__texto">Incluir fotos (el archivo pesa más)</span></label>
           <div class="opciones" style="grid-template-columns: 1fr 1fr">
             <button class="boton boton--principal" type="button" id="exportar">${Orbita.icono('descargar')} Descargar copia</button>

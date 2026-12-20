@@ -725,3 +725,12 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 [data-modo="claro"] .opcion[aria-pressed="true"]::after {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
 }
+
+/* Como el prototipo: barrita de avance de la clase y barras de gasto */
+.b__avance { display: block; margin-top: 10px; height: 8px; border-radius: 999px; background: color-mix(in srgb, currentColor 18%, transparent); overflow: hidden; }
+.b__avance span { display: block; height: 100%; border-radius: inherit; background: var(--agenda-tinta); }
+.fin-barras { display: flex; align-items: flex-end; gap: 8px; height: 90px; margin: 4px 0 2px; }
+.fin-barras__col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; }
+.fin-barras__col span { width: 100%; max-width: 32px; border-radius: 6px; background: color-mix(in srgb, var(--acento) 35%, transparent); }
+.fin-barras__col--hoy span { background: var(--acento); }
+.fin-barras__col small { font-size: 0.6875rem; color: var(--texto-suave); }
