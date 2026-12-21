@@ -175,27 +175,49 @@ Orbita.secciones = Orbita.secciones || {};
   async function buscarEn(tabId, texto) {
     const q = encodeURIComponent(texto);
     if (tabId === 'libros') {
-      // 1) Google Books (con la clave del proyecto); 2) si falla o no trae nada, Open Library (gratis, sin clave)
-      try {
-        const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=12&printType=books&key=${CLAVE_GOOGLE}`);
-        if (r.ok) {
+      // Primero ediciones en español, después las demás (sin repetir)
+      const unir = (...listas) => {
+        const vistos = new Set();
+        return listas.flat().filter((x) => {
+          const k = (x.titulo + '|' + x.autor).toLowerCase();
+          if (vistos.has(k)) return false;
+          vistos.add(k);
+          return true;
+        }).slice(0, 15);
+      };
+      // 1) Google Books (con la clave del proyecto)
+      const google = async (extra) => {
+        try {
+          const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=12&printType=books${extra}&key=${CLAVE_GOOGLE}`);
+          if (!r.ok) return [];
           const d = await r.json();
-          const lista = (d.items || []).map((v) => {
+          return (d.items || []).map((v) => {
             const i = v.volumeInfo || {};
             return { fuente: 'gb', fuenteId: v.id, titulo: i.title || 'Sin título', autor: (i.authors || [])[0] || '', anio: (i.publishedDate || '').slice(0, 4),
-              paginas: i.pageCount || 0, generos: (i.categories || []).slice(0, 2), portada: ((i.imageLinks || {}).thumbnail || '').replace(/^http:/, 'https:') };
+              paginas: i.pageCount || 0, generos: (i.categories || []).slice(0, 2), portada: ((i.imageLinks || {}).thumbnail || '').replace(/^http:/, 'https:'), idioma: i.language };
           });
-          if (lista.length) return lista;
-        }
-      } catch { /* sigue con Open Library */ }
-      const r = await fetch(`https://openlibrary.org/search.json?q=${q}&limit=12&fields=key,title,author_name,number_of_pages_median,cover_i,first_publish_year`);
-      if (!r.ok) throw new Error('libros');
-      const d = await r.json();
-      return (d.docs || []).map((b) => ({
-        fuente: 'ol', fuenteId: b.key, titulo: b.title || 'Sin título', autor: (b.author_name || [])[0] || '',
-        anio: b.first_publish_year ? String(b.first_publish_year) : '', paginas: b.number_of_pages_median || 0, generos: [],
-        portada: b.cover_i ? `https://covers.openlibrary.org/b/id/${b.cover_i}-M.jpg` : ''
-      }));
+        } catch { return []; }
+      };
+      const [es, todo] = await Promise.all([google('&langRestrict=es'), google('')]);
+      const deGoogle = unir(es, todo.filter((x) => x.idioma === 'es'), todo);
+      if (deGoogle.length) return deGoogle;
+      // 2) Si Google no responde: Open Library, también en español primero
+      const ol = async (extra) => {
+        try {
+          const r = await fetch(`https://openlibrary.org/search.json?q=${q}${extra}&limit=12&fields=key,title,author_name,number_of_pages_median,cover_i,first_publish_year`);
+          if (!r.ok) return [];
+          const d = await r.json();
+          return (d.docs || []).map((b) => ({
+            fuente: 'ol', fuenteId: b.key, titulo: b.title || 'Sin título', autor: (b.author_name || [])[0] || '',
+            anio: b.first_publish_year ? String(b.first_publish_year) : '', paginas: b.number_of_pages_median || 0, generos: [],
+            portada: b.cover_i ? `https://covers.openlibrary.org/b/id/${b.cover_i}-M.jpg` : ''
+          }));
+        } catch { return []; }
+      };
+      const [olEs, olTodo] = await Promise.all([ol('&language=spa&lang=es'), ol('&lang=es')]);
+      const deOl = unir(olEs, olTodo);
+      if (!deOl.length && !navigator.onLine) throw new Error('libros');
+      return deOl;
     }
     const tipo = tabId === 'series' ? 'tv' : 'movie';
     const r = await fetch(`${TMDB}/search/${tipo}?api_key=${TMDB_CLAVE}&language=es-CO&include_adult=false&query=${q}`);
