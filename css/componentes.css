@@ -939,3 +939,34 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 .ent-temp { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; border-radius: 14px; border: 1px solid var(--borde, #ffffff22); background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 .ent-temp[aria-pressed="true"] { background: var(--series); border-color: var(--series); color: #0A0C1B; text-decoration: line-through; text-decoration-thickness: 2px; }
 .ent-temps__total[hidden] { display: none; }
+
+/* ---------- Asistente (Gemini) ---------- */
+.mi-dia__acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.mi-dia__acciones .anotar { display: inline-flex; align-items: center; gap: 6px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.asis { display: flex; flex-direction: column; gap: 12px; }
+.asis-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; max-height: 52dvh; overflow-y: auto; overscroll-behavior: contain; }
+.asis-msg { max-width: 88%; padding: 10px 14px; border-radius: 18px; line-height: 1.4; overflow-wrap: anywhere; }
+.asis-msg p { margin: 0; }
+.asis-msg--yo { align-self: flex-end; background: var(--acento); color: var(--sobre-acento); border-bottom-right-radius: 6px; }
+.asis-msg--ia { align-self: flex-start; background: var(--superficie); border: 1px solid var(--borde); border-bottom-left-radius: 6px; display: flex; flex-direction: column; gap: 10px; }
+.asis-msg--error { border-color: var(--peligro, #ff6b6b); }
+.asis-prop { display: flex; flex-direction: column; gap: 2px; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--acento) 12%, transparent); }
+.asis-prop span:not(.etiqueta):not(.asis-prop__estado) { color: var(--texto); font-size: .875rem; }
+.asis-prop__botones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.asis-prop__botones .boton { min-height: 40px; padding: 0 14px; }
+.asis-prop--hecha { background: var(--superficie); border: 1px dashed var(--borde); }
+.asis-prop__estado { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; font-weight: 800; font-size: .875rem; }
+.asis-escribir { display: flex; gap: 8px; align-items: flex-end; }
+.asis-escribir textarea { flex: 1; resize: none; min-height: 44px; max-height: 120px; line-height: 1.35; padding-top: 11px; font: inherit; }
+.asis-escribir .boton--redondo { flex: none; }
+.asis-escribir .boton--redondo svg { transform: rotate(180deg); }
+.asis-borrar { align-self: center; }
+.asis-pensando { flex-direction: row; gap: 5px; padding: 14px 16px; }
+.asis-pensando span { width: 7px; height: 7px; border-radius: 50%; background: var(--texto-suave); animation: asis-punto 1s ease-in-out infinite; }
+.asis-pensando span:nth-child(2) { animation-delay: .15s; } .asis-pensando span:nth-child(3) { animation-delay: .3s; }
+@keyframes asis-punto { 0%, 100% { opacity: .3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .asis-pensando span { animation: none; } }
+.asis-pasos { margin: 0; padding-left: 1.3rem; display: grid; gap: 6px; }
+.asis-llave { display: flex; flex-direction: column; gap: 12px; }
+.boton--texto { border: none; background: transparent; color: var(--texto-suave); min-height: 40px; }

@@ -366,13 +366,17 @@ Orbita.secciones = Orbita.secciones || {};
     color: 'acento',
     dibujar() {
       return `
-        <button class="boton boton--pastilla anotar" type="button" id="anotar">+ Anotar</button>
+        <div class="mi-dia__acciones">
+          <button class="boton boton--pastilla anotar" type="button" id="anotar">+ Anotar</button>
+          <button class="boton boton--pastilla anotar" type="button" id="asistente">${Orbita.icono('chispa', 18)} Asistente</button>
+        </div>
         <div id="zona-miDia"></div>`;
     },
     montar() {
       const zona = document.getElementById('zona-miDia');
       Orbita.bloques.montar('miDia', zona);
       document.getElementById('anotar').addEventListener('click', () => Orbita.formularios.abrirMenu());
+      document.getElementById('asistente').addEventListener('click', () => Orbita.asistente.abrir());
 
       // Botones dentro de los bloques (solo fuera del modo Personalizar)
       zona.addEventListener('click', (e) => {

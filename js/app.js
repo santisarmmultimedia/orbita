@@ -347,6 +347,11 @@ Orbita.app = {
           ${this.bloqueSpotify()}
         </section>
 
+        <section class="ajustes__apartado" aria-labelledby="ap-asistente">
+          <h3 class="ajustes__titulo" id="ap-asistente">Asistente</h3>
+          ${Orbita.asistente.bloqueAjustes()}
+        </section>
+
         <section class="ajustes__apartado" aria-labelledby="ap-semestre">
           <h3 class="ajustes__titulo" id="ap-semestre">Clases y semestre</h3>
           ${this.bloqueSemestre()}
@@ -467,6 +472,7 @@ Orbita.app = {
       this.avisar(r.ok ? `Listo: ${r.cuantos} evento(s)` : r.error);
       this.dibujarAjustes();
     });
+    Orbita.asistente.conectarAjustes(() => this.dibujarAjustes());
     const bSpo = document.getElementById('quitar-spotify');
     if (bSpo) bSpo.addEventListener('click', () => { Orbita.spotify.desconectar(); this.dibujarAjustes(); this.avisar('Spotify desconectado'); });
     const bQuitar = document.getElementById('quitar-calendario');

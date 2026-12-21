@@ -237,6 +237,9 @@ Orbita.secciones = Orbita.secciones || {};
         const n = e.target.value.replace(/\D/g, '');
         e.target.value = n ? A.dineroCampo(Number(n.slice(0, 12))) : '';
       });
+      // Si viene del asistente, llega con el monto y de quién ya puestos
+      if (opciones.monto) form.elements.monto.value = A.dineroCampo(opciones.monto);
+      if (opciones.de) form.elements.de.value = opciones.de;
       setTimeout(() => form.elements.monto.focus(), 50);
       form.addEventListener('submit', (e) => {
         e.preventDefault();
