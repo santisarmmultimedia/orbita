@@ -145,7 +145,7 @@ Orbita.bloques = {
         ${editando ? `
           <div class="zona__barra">
             <button class="boton boton--redondo" type="button" data-accion="galeria" aria-label="Agregar bloque">+</button>
-            <span class="nota">Arrastra, estira la esquina o toca un bloque.</span>
+            <span class="nota">Mantén presionado para mover. Toca un bloque para opciones.</span>
             <button class="boton boton--principal boton--pastilla" type="button" data-accion="listo">Listo</button>
           </div>` : ''}
         <div class="cuadricula" role="list">
@@ -219,21 +219,33 @@ Orbita.bloques = {
       const estirar = el.querySelector('[data-accion="estirar"]');
       if (estirar) this.conectarEstirar(el, estirar, id);
 
-      // Mantener presionado (fuera de edición) o arrastrar (en edición)
+      // Mantener presionado: fuera de edición entra a editar; en edición agarra el bloque para moverlo.
+      // Si el dedo se mueve antes (estás bajando la pantalla), no hace nada y la pantalla se mueve normal.
       el.addEventListener('pointerdown', (e) => {
         if (e.button) return;
-        if (this.editando !== seccion) {
-          const inicio = { x: e.clientX, y: e.clientY };
-          const timer = setTimeout(() => { limpiar(); this.entrarEdicion(); }, 500);
-          const mover = (ev) => { if (Math.abs(ev.clientX - inicio.x) + Math.abs(ev.clientY - inicio.y) > 8) limpiar(); };
-          const limpiar = () => { clearTimeout(timer); el.removeEventListener('pointermove', mover); el.removeEventListener('pointerup', limpiar); el.removeEventListener('pointercancel', limpiar); };
-          el.addEventListener('pointermove', mover);
-          el.addEventListener('pointerup', limpiar);
-          el.addEventListener('pointercancel', limpiar);
-          return;
-        }
-        this.empezarArrastre(el, id, e);
+        const editando = this.editando === seccion;
+        const toque = e.pointerType === 'touch' || e.pointerType === 'pen';
+        if (editando && !toque) { this.empezarArrastre(el, id, e); return; } // con mouse: arrastra de una
+        const inicio = { x: e.clientX, y: e.clientY };
+        const scrollInicio = window.scrollY;
+        const espera = editando ? 280 : 650;
+        let listo = false;
+        const timer = setTimeout(() => {
+          if (Math.abs(window.scrollY - scrollInicio) > 4) { limpiar(); return; } // la pantalla se movió
+          listo = true;
+          limpiar();
+          if (navigator.vibrate) navigator.vibrate(12);
+          if (editando) this.empezarArrastre(el, id, e); else this.entrarEdicion();
+        }, espera);
+        const mover = (ev) => { if (Math.abs(ev.clientX - inicio.x) + Math.abs(ev.clientY - inicio.y) > 8) limpiar(); };
+        const soltar = () => { const fue = !listo; limpiar(); if (editando && fue && Math.abs(window.scrollY - scrollInicio) < 4) this.abrirMenu(id); };
+        const limpiar = () => { clearTimeout(timer); el.removeEventListener('pointermove', mover); el.removeEventListener('pointerup', soltar); el.removeEventListener('pointercancel', limpiar); };
+        el.addEventListener('pointermove', mover);
+        el.addEventListener('pointerup', soltar);
+        el.addEventListener('pointercancel', limpiar);
       });
+      // Mientras arrastras un bloque, el dedo mueve el bloque y no la pantalla
+      el.addEventListener('touchmove', (ev) => { if (el.classList.contains('agarrado')) ev.preventDefault(); }, { passive: false });
 
       // Evita el menú del navegador al mantener presionado
       el.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -251,6 +263,7 @@ Orbita.bloques = {
     const inicio = { x: e.clientX, y: e.clientY };
     let moviendo = false;
     let destino = null;
+    el.classList.add('agarrado');
     try { el.setPointerCapture(e.pointerId); } catch { /* nada */ }
 
     const mover = (ev) => {
@@ -270,6 +283,7 @@ Orbita.bloques = {
     };
 
     const soltar = () => {
+      el.classList.remove('agarrado');
       el.removeEventListener('pointermove', mover);
       el.removeEventListener('pointerup', soltar);
       el.removeEventListener('pointercancel', cancelar);
@@ -288,6 +302,7 @@ Orbita.bloques = {
     };
 
     const cancelar = () => {
+      el.classList.remove('agarrado');
       el.removeEventListener('pointermove', mover);
       el.removeEventListener('pointerup', soltar);
       el.removeEventListener('pointercancel', cancelar);
