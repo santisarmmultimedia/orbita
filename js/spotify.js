@@ -167,6 +167,8 @@ Orbita.spotify = {
       const m = meses[clave] || (meses[clave] = Orbita.datos.leer(clave, { minutos: 0, veces: 0, artistas: {}, canciones: {} }));
       const t = x.track || {};
       m.minutos += (t.duration_ms || 0) / 60000;
+      m.dias = m.dias || {}; // minutos por día (para "Música de la semana" en Mi día)
+      m.dias[fecha] = (m.dias[fecha] || 0) + (t.duration_ms || 0) / 60000;
       m.veces += 1;
       (t.artists || []).slice(0, 1).forEach((a) => { m.artistas[a.name] = (m.artistas[a.name] || 0) + 1; });
       const nombre = `${t.name} · ${((t.artists || [])[0] || {}).name || ''}`;
@@ -175,6 +177,7 @@ Orbita.spotify = {
     const recortar = (o) => Object.fromEntries(Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 40));
     Object.entries(meses).forEach(([k, m]) => {
       m.minutos = Math.round(m.minutos);
+      if (m.dias) Object.keys(m.dias).forEach((d) => { m.dias[d] = Math.round(m.dias[d] * 10) / 10; });
       m.artistas = recortar(m.artistas);
       m.canciones = recortar(m.canciones);
       Orbita.datos.guardar(k, m);
@@ -202,6 +205,14 @@ Orbita.spotify = {
     total.artistasTop = top(total.artistas);
     total.cancionesTop = top(total.canciones);
     return total;
+  },
+
+  // Minutos de cada uno de los últimos 7 días (para Mi día)
+  semana() {
+    return Orbita.almacen.semana().map(({ fecha, letra }) => {
+      const m = Orbita.datos.leer('musica-mes:' + fecha.slice(0, 7), null);
+      return { fecha, letra, minutos: Math.round((m && m.dias && m.dias[fecha]) || 0) };
+    });
   },
 
   // Al abrir la app: refresca si pasaron más de 5 minutos

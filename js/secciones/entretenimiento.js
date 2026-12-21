@@ -798,6 +798,6 @@ Orbita.secciones = Orbita.secciones || {};
     titulo: 'Entretenimiento',
     color: 'musica',
     dibujar() { return '<div id="zona-ent" class="ent"></div>'; },
-    montar() { pintar(); if (estado.tab === 'musica' && Orbita.spotify) Orbita.spotify.alAbrir(); }
+    montar() { estado.tab = Orbita.datos.leer('ent-tab', estado.tab); pintar(); if (estado.tab === 'musica' && Orbita.spotify) Orbita.spotify.alAbrir(); }
   };
 })();

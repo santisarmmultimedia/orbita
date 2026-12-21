@@ -1,6 +1,6 @@
 /* Órbita · secciones/mi-dia.js
    Sección Mi día: todo son bloques que tú acomodas.
-   Los datos salen de almacen.js (lo que tú anotas). Música es de ejemplo. */
+   Los datos salen de almacen.js (lo que tú anotas). Música sale de tu Spotify. */
 
 window.Orbita = window.Orbita || {};
 Orbita.secciones = Orbita.secciones || {};
@@ -255,18 +255,43 @@ Orbita.secciones = Orbita.secciones || {};
     gastosHoy:   { nombre: 'Gastos de hoy', descripcion: 'Lo que llevas hoy', tamano: 's', dibujar: B(gastosHoy, true) },
     eventosHoy:  { nombre: 'Hoy', descripcion: 'Clases y eventos de hoy', tamano: 'm', dibujar: B(eventosHoy) },
     musica: {
-      nombre: 'Música de la semana', descripcion: 'Ejemplo · llega con Spotify', tamano: 's',
-      dibujar: B(() => ({ color: 'musica', etiqueta: 'Pronto · Spotify', valor: '6 h', sub: 'de música (ejemplo)',
-        lista: [['[Canción top]', '48'], ['[Canción 2]', '36'], ['[Canción 3]', '29']],
-        grafica: { serie: [40, 55, 70, 35, 60, 45, 52], etiquetas: letras(), avance: 0.6, partes: [['Pop', 45], ['Rock', 30], ['Otros', 25]], resumen: 'ejemplo de minutos por día' } }), true)
+      nombre: 'Música de la semana', descripcion: 'Lo que escuchas en Spotify', tamano: 's',
+      dibujar: B(musicaSemana, true)
     }
   });
+
+  // Música de los últimos 7 días, con lo que Órbita va contando de tu Spotify
+  function musicaSemana() {
+    const S = Orbita.spotify;
+    if (!S || !S.conectado()) {
+      return { color: 'musica', etiqueta: 'Música de la semana', vacio: { texto: 'Conecta tu Spotify y aquí ves lo que escuchas.', boton: 'Spotify', hacer: 'spotify' } };
+    }
+    const dias = S.semana();
+    const total = dias.reduce((a, d) => a + d.minutos, 0);
+    const mes = S.resumen('mes');
+    const ahora = S.cache().ahora;
+    const valor = total >= 60 ? `${Math.floor(total / 60)} h ${String(total % 60).padStart(2, '0')}` : `${total} min`;
+    const corto = (t) => t.length > 22 ? t.slice(0, 21) + '…' : t;
+    return {
+      color: 'musica', etiqueta: 'Música de la semana', valor, valorCorto: total >= 60 ? `${Math.round(total / 60)} h` : `${total}'`,
+      sub: ahora && ahora.sonando ? `Sonando: ${ahora.nombre}` : (mes.artistasTop[0] ? `Tu artista del mes: ${mes.artistasTop[0][0]}` : 'en los últimos 7 días'),
+      lista: mes.cancionesTop.slice(0, 3).map(([n, v]) => [corto(n.split(' · ')[0]), String(v)]),
+      grafica: {
+        serie: dias.map((d) => d.minutos), etiquetas: dias.map((d) => d.letra),
+        avance: dias.filter((d) => d.minutos > 0).length / 7, // días con música de los últimos 7
+        centro: `${dias.filter((d) => d.minutos > 0).length}/7`,
+        partes: mes.artistasTop.slice(0, 3).map(([n, v]) => [n, v]),
+        resumen: `${total} minutos de música en los últimos 7 días`
+      }
+    };
+  }
 
   /* ---------- Acciones de los botones dentro de los bloques ---------- */
 
   function hacer(accion) {
     const [que, dato] = accion.split(':');
     if (que === 'nuevo') Orbita.formularios.abrir(dato);
+    else if (que === 'spotify') { Orbita.datos.guardar('ent-tab', 'musica'); Orbita.app.irA('musica'); }
     else if (que === 'llego') Orbita.finanzas.llegoDinero();
     else if (que === 'tareas') Orbita.agenda.verTareas();
     else if (que === 'apartar') Orbita.finanzas.ofrecerApartar();

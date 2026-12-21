@@ -85,7 +85,7 @@ Orbita.graficas = {
   anillo(datos, tam) {
     const r = 15.9, largo = 2 * Math.PI * r;
     const lleno = this.avance(datos) * largo;
-    const texto = tam === 'd' ? '' : `<span class="g__centro">${Math.round(this.avance(datos) * 100)}%</span>`;
+    const texto = tam === 'd' ? '' : `<span class="g__centro">${datos.centro ? Orbita.esc(datos.centro) : Math.round(this.avance(datos) * 100) + '%'}</span>`;
     return `<svg viewBox="0 0 36 36" aria-hidden="true">
       <circle cx="18" cy="18" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.2" stroke-width="3.6"/>
       <circle class="g__trazo" cx="18" cy="18" r="${r}" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"
