@@ -326,8 +326,8 @@ ${contexto()}`;
       ${lista.length ? '' : `<div class="chips">${SUGERENCIAS.map((s) => `<button class="chip" type="button" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div>`}
       <form class="asis-escribir" id="asis-escribir" novalidate>
         <label class="sr-only" for="asis-texto">Escríbele al asistente</label>
-        <textarea class="entrada" id="asis-texto" rows="1" maxlength="600" placeholder="Escribe aquí…"></textarea>
-        <button class="boton boton--principal boton--redondo" type="submit" aria-label="Enviar">${Orbita.icono('entra', 20)}</button>
+        <textarea class="entrada" id="asis-texto" rows="1" maxlength="600" enterkeyhint="send" placeholder="Escribe aquí…"></textarea>
+        <button class="boton boton--principal boton--redondo" type="button" id="asis-enviar" aria-label="Enviar">${Orbita.icono('entra', 20)}</button>
       </form>
       ${lista.length ? '<button class="boton boton--texto asis-borrar" type="button" id="asis-borrar">Borrar conversación</button>' : ''}`;
     const listaEl = zona.querySelector('#asis-lista');
@@ -335,9 +335,17 @@ ${contexto()}`;
     bajar();
     const form = zona.querySelector('#asis-escribir');
     const area = form.querySelector('textarea');
-    area.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); form.requestSubmit(); } });
+    const mandar = () => enviar(zona, area.value);
+    area.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); mandar(); } });
+    // Teclado de Android: la tecla "Enviar" llega como salto de línea
+    area.addEventListener('beforeinput', (e) => { if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') { e.preventDefault(); mandar(); } });
+    // El botón no le quita el foco al texto: así el teclado no se cierra, la pantalla no salta y el toque sí llega
+    const bEnviar = form.querySelector('#asis-enviar');
+    bEnviar.addEventListener('pointerdown', (e) => e.preventDefault());
+    bEnviar.addEventListener('mousedown', (e) => e.preventDefault());
+    bEnviar.addEventListener('click', mandar);
     area.addEventListener('input', () => { area.style.height = 'auto'; area.style.height = Math.min(area.scrollHeight, 120) + 'px'; });
-    form.addEventListener('submit', (e) => { e.preventDefault(); enviar(zona, area.value); });
+    form.addEventListener('submit', (e) => { e.preventDefault(); mandar(); });
     zona.querySelectorAll('[data-sug]').forEach((b) => b.addEventListener('click', () => enviar(zona, b.dataset.sug)));
     const borrar = zona.querySelector('#asis-borrar');
     if (borrar) borrar.addEventListener('click', () => { Orbita.datos.borrar('nube-asistente-chat'); pintar(zona); });
@@ -378,10 +386,12 @@ ${contexto()}`;
     lista.push({ rol: 'yo', texto: mensaje });
     guardarChat(lista);
     pintar(zona);
+    const foco = () => { const t = zona.querySelector('#asis-texto'); if (t) t.focus(); }; // el teclado se queda abierto
+    foco();
     const listaEl = zona.querySelector('#asis-lista');
     listaEl.insertAdjacentHTML('beforeend', '<li class="asis-msg asis-msg--ia asis-pensando" aria-label="Pensando"><span></span><span></span><span></span></li>');
     listaEl.lastElementChild.scrollIntoView({ block: 'end' });
-    const boton = zona.querySelector('#asis-escribir button');
+    const boton = zona.querySelector('#asis-enviar');
     boton.disabled = true;
     let respuesta;
     try {
@@ -395,7 +405,7 @@ ${contexto()}`;
     const todo = chat();
     todo.push(respuesta);
     guardarChat(todo);
-    if (document.body.contains(zona)) pintar(zona);
+    if (document.body.contains(zona)) { pintar(zona); foco(); }
   }
 
   /* ---------- Ajustes → Asistente ---------- */

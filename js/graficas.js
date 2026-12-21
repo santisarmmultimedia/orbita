@@ -28,8 +28,11 @@ Orbita.graficas = {
   // grande → dona si es un reparto, línea si es algo en el tiempo.
   // Si el bloque no tiene ese tipo de dato, usa la más parecida.
   elegir(tam, _preferida, _auto, datos) {
-    const d = datos || {};
+    const d = Object.assign({}, datos || {}); // copia: no cambia los datos del bloque
     const hay = (k) => d[k] != null && (!Array.isArray(d[k]) || d[k].length > 0);
+    // Una serie de 1 o 2 valores no sirve para barras (sale un cuadro), ni un reparto de 1 parte para dona
+    if (Array.isArray(d.serie) && d.serie.length < 3) d.serie = null;
+    if (Array.isArray(d.partes) && d.partes.length < 2) d.partes = null;
     if (tam === 'd') return hay('avance') ? 'progreso' : 'barras';
     if (tam === 's') return hay('avance') ? 'anillo' : hay('partes') ? 'dona' : 'barras';
     if (tam === 'm') return hay('serie') ? 'barras' : hay('partes') ? 'dona' : 'anillo';
