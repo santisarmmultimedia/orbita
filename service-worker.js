@@ -3,7 +3,7 @@
    IMPORTANTE: cada vez que cambies un archivo, sube el número de VERSION
    para que el iPhone descargue la versión nueva. */
 
-const VERSION = 'orbita-v42';
+const VERSION = 'orbita-v43';
 
 const ARCHIVOS = [
   './',
@@ -19,7 +19,6 @@ const ARCHIVOS = [
   'js/calendario.js',
   'js/spotify.js',
   'js/wrapped.js',
-  'js/fotos.js',
   'js/formularios.js',
   'js/graficas.js',
   'js/bloques.js',
@@ -27,7 +26,6 @@ const ARCHIVOS = [
   'js/secciones/agenda.js',
   'js/secciones/finanzas.js',
   'js/secciones/entretenimiento.js',
-  'js/secciones/recuerdos.js',
   'js/bienvenida.js',
   'js/inicio.js',
   'js/app.js',

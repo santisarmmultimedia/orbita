@@ -8,13 +8,13 @@ Orbita.app = {
     { id: 'miDia',     punto: 'var(--acento)' },
     { id: 'agenda',    punto: 'var(--agenda)' },
     { id: 'finanzas',  punto: 'var(--finanzas)' },
-    { id: 'musica',    punto: 'var(--musica)' },
-    { id: 'recuerdos', punto: 'var(--recuerdos)' }
+    { id: 'musica',    punto: 'var(--musica)' }
   ],
   actual: 'miDia',
 
   iniciar() {
     Orbita.ajustes.cargar();
+    this.quitarRecuerdos();
     ['scroll', 'touchmove', 'wheel'].forEach((t) => window.addEventListener(t, () => { this.ultimoMovimiento = Date.now(); }, { passive: true }));
     // Cuando cambia la sesión o la nube: foto de arriba y Ajustes al día
     window.addEventListener('orbita:nube', () => {
@@ -389,11 +389,10 @@ Orbita.app = {
         <section class="ajustes__apartado" aria-labelledby="ap-datos">
           <h3 class="ajustes__titulo" id="ap-datos">Datos</h3>
           <div class="fila__texto"><strong>Empezar de cero</strong>
-            <span class="nota">Borra lo que elijas (Finanzas, Agenda, Recuerdos, bloques). Tu cuenta, tu nombre, el tema y Google Calendar se quedan.</span></div>
+            <span class="nota">Borra lo que elijas (Finanzas, Agenda, Entretenimiento, bloques). Tu cuenta, tu nombre, el tema y Google Calendar se quedan.</span></div>
           <button class="boton boton--peligro" type="button" id="empezar-cero">Empezar de cero</button>
           <div class="fila__texto"><strong>Copia de seguridad</strong>
-            <span class="nota">${Orbita.nube && Orbita.nube.usuario ? 'Tus datos ya se guardan en la nube (menos las fotos, que quedan en este celular). Una copia extra sirve para guardar también las fotos.' : 'Sin cuenta, tus datos viven solo en este celular. Descarga una copia de vez en cuando y guárdala (en Archivos, Drive o tu correo).'}</span></div>
-          <label class="campo campo--fila"><input type="checkbox" class="casilla" id="copia-fotos"><span class="campo__texto">Incluir fotos (el archivo pesa más)</span></label>
+            <span class="nota">${Orbita.nube && Orbita.nube.usuario ? 'Tus datos ya se guardan en la nube. Una copia extra en un archivo nunca sobra.' : 'Sin cuenta, tus datos viven solo en este celular. Descarga una copia de vez en cuando y guárdala (en Archivos, Drive o tu correo).'}</span></div>
           <div class="opciones" style="grid-template-columns: 1fr 1fr">
             <button class="boton boton--principal" type="button" id="exportar">${Orbita.icono('descargar')} Descargar copia</button>
             <button class="boton" type="button" id="importar">${Orbita.icono('subir')} Cargar copia</button>
@@ -501,7 +500,7 @@ Orbita.app = {
       this.dibujarAjustes();
       document.getElementById('estado-avisos').textContent = texto;
     });
-    document.getElementById('exportar').addEventListener('click', () => this.exportarCopia(zona.querySelector('#copia-fotos').checked));
+    document.getElementById('exportar').addEventListener('click', () => this.exportarCopia());
     document.getElementById('importar').addEventListener('click', () => this.importarCopia());
     document.getElementById('empezar-cero').addEventListener('click', () => this.abrirCero());
   },
@@ -526,7 +525,7 @@ Orbita.app = {
       <p class="formulario__error" role="alert" hidden></p>
       <button class="boton boton--peligro" type="button" id="cero-borrar">Borrar lo elegido</button>`,
     (hoja) => {
-      hoja.querySelector('#cero-copia').addEventListener('click', () => this.exportarCopia(true));
+      hoja.querySelector('#cero-copia').addEventListener('click', () => this.exportarCopia());
       const error = hoja.querySelector('.formulario__error');
       hoja.querySelector('#cero-borrar').addEventListener('click', async () => {
         const grupos = [...hoja.querySelectorAll('[data-cero]:checked')].map((c) => c.dataset.cero);
@@ -543,7 +542,15 @@ Orbita.app = {
 
   /* ---------- Copia de seguridad ---------- */
 
-  async exportarCopia(conFotos) {
+  // Recuerdos se quitó de la app (v43): borra una sola vez las fotos y sus datos para liberar espacio
+  quitarRecuerdos() {
+    if (Orbita.datos.leer('recuerdos-quitados', false)) return;
+    Orbita.datos.borrar('c:recuerdos');
+    try { indexedDB.deleteDatabase('orbita-fotos'); } catch { /* sin IndexedDB */ }
+    localStorage.setItem('orbita:recuerdos-quitados', 'true'); // solo en este celular
+  },
+
+  exportarCopia() {
     const estado = document.getElementById('estado-copia');
     estado.textContent = 'Preparando la copia…';
     const datos = {};
@@ -552,13 +559,6 @@ Orbita.app = {
       if (k.startsWith('orbita:')) datos[k] = localStorage.getItem(k);
     }
     const copia = { app: 'orbita', version: 1, fecha: new Date().toISOString(), datos };
-    if (conFotos) {
-      const aTexto = (blob) => new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
-      copia.fotos = [];
-      for (const f of await Orbita.fotos.todas()) {
-        copia.fotos.push({ id: f.id, grande: f.grande ? await aTexto(f.grande) : null, mini: f.mini ? await aTexto(f.mini) : null });
-      }
-    }
     const archivo = new Blob([JSON.stringify(copia)], { type: 'application/json' });
     const enlace = document.createElement('a');
     enlace.href = URL.createObjectURL(archivo);
@@ -589,16 +589,10 @@ Orbita.app = {
       estado.textContent = `Copia del ${new Date(copia.fecha).toLocaleDateString('es-CO')}. Reemplaza TODO lo que tienes ahora. Toca "Confirmar" para cargarla.`;
       boton.textContent = 'Confirmar';
       boton.classList.add('boton--peligro');
-      boton.onclick = async (ev) => {
+      boton.onclick = (ev) => {
         ev.stopImmediatePropagation();
         Object.keys(localStorage).filter((k) => k.startsWith('orbita:')).forEach((k) => localStorage.removeItem(k));
         Object.entries(copia.datos).forEach(([k, v]) => { if (k.startsWith('orbita:')) localStorage.setItem(k, v); });
-        if (Array.isArray(copia.fotos)) {
-          for (const f of copia.fotos) {
-            const aBlob = async (u) => (u ? (await fetch(u)).blob() : null);
-            await Orbita.fotos.guardar(f.id, { grande: await aBlob(f.grande), mini: await aBlob(f.mini) });
-          }
-        }
         location.reload();
       };
     });

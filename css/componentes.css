@@ -94,7 +94,7 @@
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: center;
   padding: 0 6px;
   z-index: 50;
@@ -160,7 +160,8 @@
 /* ---------- Botones extra ---------- */
 .boton--pastilla { border-radius: var(--radio-pastilla); min-height: 44px; }
 .boton--punteado { border-style: dashed; background: transparent; color: var(--texto-suave); min-height: 48px; }
-.boton--peligro { background: transparent; color: #E5484D; }
+.boton--peligro { background: transparent; color: #FF7A7E; }
+[data-modo="claro"] .boton--peligro { color: #C62828; }
 .hoja__contenido { display: flex; flex-direction: column; gap: var(--espacio-4); }
 
 /* ---------- Bloques (cuadrícula de 4 columnas) ---------- */
@@ -410,21 +411,10 @@
 .opcion--fila { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: 4px 10px; min-height: 56px; text-align: left; }
 .opcion--fila .nota { margin: 0 0 0 auto; color: var(--acento); font-weight: 800; }
 
-/* ---------- Recuerdos (punto 8) ---------- */
-.recuerdos-arriba { display: flex; flex-direction: column; gap: 12px; }
-.recuerdos__barra { display: flex; align-items: center; gap: 10px; }
+/* ---------- Pestañas (Finanzas) ---------- */
 .pestanas { flex: 1; display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 999px; background: var(--superficie); border: 1px solid var(--borde); }
 .pestanas button { min-height: 40px; border: none; border-radius: 999px; background: transparent; color: var(--texto-suave); font: inherit; font-size: 0.875rem; font-weight: 800; cursor: pointer; }
 .pestanas button[aria-selected="true"] { background: var(--recuerdos-relleno); color: var(--sobre-relleno); }
-
-.fotos { display: flex; flex-direction: column; gap: 16px; }
-.fotos__mes { display: flex; flex-direction: column; gap: 8px; }
-.fotos__cabeza { display: flex; justify-content: space-between; align-items: baseline; }
-.fotos__cabeza .nota { margin: 0; }
-.fotos__grilla { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; border-radius: 16px; overflow: hidden; }
-.foto { aspect-ratio: 1; padding: 0; border: none; background: var(--superficie); cursor: pointer; overflow: hidden; }
-.foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
-img[data-foto]:not([src]) { visibility: hidden; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips--fila { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }

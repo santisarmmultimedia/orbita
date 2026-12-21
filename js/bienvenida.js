@@ -9,7 +9,7 @@ Orbita.bienvenida = {
   mostrarSiHaceFalta() {
     if (Orbita.datos.leer('bienvenida', false) || (Orbita.inicio && Orbita.inicio.visible())) return;
     const A = Orbita.almacen;
-    const vacia = !['ingresos', 'gastos', 'clases', 'eventos', 'tareas', 'pagos', 'recuerdos'].some((c) => A.todos(c).length);
+    const vacia = !['ingresos', 'gastos', 'clases', 'eventos', 'tareas', 'pagos'].some((c) => A.todos(c).length);
     if (!vacia || document.getElementById('fondo-hoja')) return;
     this.mostrar();
   },
@@ -18,7 +18,7 @@ Orbita.bienvenida = {
     Orbita.datos.guardar('bienvenida', true);
     const nombre = Orbita.ajustes.valores.nombre || '';
     Orbita.app.abrirHoja('¡Bienvenido a Órbita!', () => `
-      <p style="margin: 0">Tu horario, tu dinero y tus recuerdos en un solo lugar. Empecemos con lo básico:</p>
+      <p style="margin: 0">Tu horario, tu dinero y tu entretenimiento en un solo lugar. Empecemos con lo básico:</p>
       <label class="campo"><span class="campo__texto">¿Cómo te llamo?</span>
         <input class="entrada" id="bienvenida-nombre" autocomplete="given-name" maxlength="30" value="${Orbita.esc(nombre)}"></label>
       <div class="bienvenida">

@@ -1,6 +1,6 @@
 /* Órbita · secciones/mi-dia.js
    Sección Mi día: todo son bloques que tú acomodas.
-   Los datos salen de almacen.js (lo que tú anotas). Música y Recuerdo son de ejemplo hasta Spotify y el punto 8. */
+   Los datos salen de almacen.js (lo que tú anotas). Música es de ejemplo. */
 
 window.Orbita = window.Orbita || {};
 Orbita.secciones = Orbita.secciones || {};
@@ -259,10 +259,6 @@ Orbita.secciones = Orbita.secciones || {};
       dibujar: B(() => ({ color: 'musica', etiqueta: 'Pronto · Spotify', valor: '6 h', sub: 'de música (ejemplo)',
         lista: [['[Canción top]', '48'], ['[Canción 2]', '36'], ['[Canción 3]', '29']],
         grafica: { serie: [40, 55, 70, 35, 60, 45, 52], etiquetas: letras(), avance: 0.6, partes: [['Pop', 45], ['Rock', 30], ['Otros', 25]], resumen: 'ejemplo de minutos por día' } }), true)
-    },
-    recuerdo: {
-      nombre: 'Recuerdo', descripcion: 'Lo que pasó hace un año', inicial: true, tamano: 's',
-      dibujar: (tam) => Orbita.recuerdos.bloqueFoto(tam)
     }
   });
 
@@ -271,7 +267,6 @@ Orbita.secciones = Orbita.secciones || {};
   function hacer(accion) {
     const [que, dato] = accion.split(':');
     if (que === 'nuevo') Orbita.formularios.abrir(dato);
-    else if (que === 'fotos') Orbita.recuerdos.agregarFotos();
     else if (que === 'llego') Orbita.finanzas.llegoDinero();
     else if (que === 'tareas') Orbita.agenda.verTareas();
     else if (que === 'apartar') Orbita.finanzas.ofrecerApartar();
@@ -352,7 +347,6 @@ Orbita.secciones = Orbita.secciones || {};
     montar() {
       const zona = document.getElementById('zona-miDia');
       Orbita.bloques.montar('miDia', zona);
-      Orbita.recuerdos.conectarFoto(zona, 'miDia');
       document.getElementById('anotar').addEventListener('click', () => Orbita.formularios.abrirMenu());
 
       // Botones dentro de los bloques (solo fuera del modo Personalizar)
