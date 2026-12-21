@@ -653,6 +653,7 @@ Orbita.almacen = {
     finanzas: { nombre: 'Finanzas', detalle: 'Dinero, bolsillos, gastos, ingresos, deudas, metas e historial' },
     agenda: { nombre: 'Agenda', detalle: 'Clases, eventos, tareas y cronómetro' },
     recuerdos: { nombre: 'Recuerdos', detalle: 'Todas las fotos y sus etiquetas' },
+    entretenimiento: { nombre: 'Entretenimiento', detalle: 'Películas, series y libros con sus estrellas' },
     midia: { nombre: 'Mi día y bloques', detalle: 'Orden y tamaño de los bloques de cada sección y avisos' }
   },
 
@@ -660,6 +661,7 @@ Orbita.almacen = {
     if (grupo === 'finanzas') return this.CLAVES_FINANZAS.concat(['bolsillos-extra', 'reparto', 'colchon', 'resumen-visto', 'c:cuentas']);
     if (grupo === 'agenda') return ['c:clases', 'c:clasesArchivo', 'semestre', 'c:eventos', 'c:tareas', 'c:planes', 'c:sesiones', 'cronometro'];
     if (grupo === 'recuerdos') return ['c:recuerdos'];
+    if (grupo === 'entretenimiento') return ['c:entretenimiento'];
     if (grupo === 'midia') {
       const claves = ['avisados'];
       for (let i = 0; i < localStorage.length; i++) {
@@ -676,6 +678,7 @@ Orbita.almacen = {
     if (grupo === 'finanzas') return ['gastos', 'ingresos', 'pagos', 'metas', 'movimientos'].reduce((a, c) => a + this.todos(c).length, 0);
     if (grupo === 'agenda') return ['clases', 'eventos', 'tareas'].reduce((a, c) => a + this.todos(c).length, 0);
     if (grupo === 'recuerdos') return this.todos('recuerdos').length;
+    if (grupo === 'entretenimiento') return this.todos('entretenimiento').length;
     return null;
   },
 
