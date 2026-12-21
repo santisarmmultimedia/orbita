@@ -225,6 +225,10 @@ Orbita.secciones = Orbita.secciones || {};
     const semana = A.gastosSemana();
     const promedio = semana.slice(0, 6).reduce((a, n) => a + n, 0) / 6;
     if (gastosHoy > 0 && promedio > 0 && gastosHoy > promedio * 1.5) ideas.push(['Hoy llevas más gasto de lo normal', `Promedio: ${A.dinero(promedio)}`]);
+    // Fin de semestre: avisa 3 semanas antes (o si ya terminó y aún tienes clases)
+    const finSem = A.diasFinSemestre();
+    const avisoSemestre = finSem !== null && finSem <= 21 && A.todos('clases').length;
+    if (avisoSemestre) ideas.unshift([finSem >= 0 ? `Tu semestre termina ${A.cuando(A.semestre().fin)}` : 'Tu semestre ya terminó', 'Prepara el nuevo horario']);
     if (!ideas.length) {
       const vacio = !A.todos('clases').length && !A.todos('pagos').length && !A.todos('tareas').length;
       ideas.push(vacio ? ['Anota tus clases, pagos y tareas', 'Así te doy ideas para tu día'] : ['Todo en orden por ahora', 'Buen momento para adelantar algo']);
@@ -235,7 +239,7 @@ Orbita.secciones = Orbita.secciones || {};
       valor: ideas[0][0],
       sub: ideas[0][1],
       lista: ideas.slice(1).map((x) => [x[0], '']),
-      acciones: deuda ? [{ texto: 'Apartar', hacer: 'apartar' }] : meta ? [{ texto: 'Apartar', hacer: 'apartarMeta:' + meta.meta.id }] : ahorroExtra ? [{ texto: 'Ver', hacer: 'usarAhorro' }] : []
+      acciones: avisoSemestre ? [{ texto: 'Nuevo semestre', hacer: 'semestre' }] : deuda ? [{ texto: 'Apartar', hacer: 'apartar' }] : meta ? [{ texto: 'Apartar', hacer: 'apartarMeta:' + meta.meta.id }] : ahorroExtra ? [{ texto: 'Ver', hacer: 'usarAhorro' }] : []
     };
   }
 
@@ -273,6 +277,7 @@ Orbita.secciones = Orbita.secciones || {};
     else if (que === 'apartar') Orbita.finanzas.ofrecerApartar();
     else if (que === 'apartarMeta') Orbita.finanzas.ofrecerMeta(dato);
     else if (que === 'usarAhorro') Orbita.finanzas.ofrecerAhorro();
+    else if (que === 'semestre') Orbita.app.abrirNuevoSemestre();
     else if (que === 'pagado') Orbita.finanzas.pagar(dato);
     else if (que === 'hecha') A.marcarHecha(dato);
     else if (que === 'crono') {

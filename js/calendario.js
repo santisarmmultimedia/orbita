@@ -20,6 +20,7 @@ Orbita.calendario = {
   guardarToken(valor) {
     Orbita.datos.guardar('nube-cal-token', { valor, vence: Date.now() + 55 * 60 * 1000 });
     Orbita.datos.guardar('nube-cal-conectado', true);
+    if (this.copiando() && this.copiaPendiente()) setTimeout(() => this.sincronizarClases(), 500);
   },
 
   datos() { return Orbita.datos.leer('nube-cal-eventos', { actualizado: 0, lista: [], calendarios: [] }); },
@@ -28,19 +29,23 @@ Orbita.calendario = {
   pideRenovar() { return this.conectado() && !this.token(); },
 
   desconectar() {
-    ['nube-cal-token', 'nube-cal-conectado', 'nube-cal-eventos'].forEach((k) => Orbita.datos.borrar(k));
+    ['nube-cal-token', 'nube-cal-conectado', 'nube-cal-eventos', 'nube-cal-escribir', 'nube-cal-pendiente'].forEach((k) => Orbita.datos.borrar(k));
     this.avisar();
   },
 
   avisar() { window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'calendario' } })); },
 
-  async pedir(ruta, parametros) {
+  async pedir(ruta, parametros, metodo = 'GET', cuerpo) {
     const url = new URL(this.API + ruta);
     Object.entries(parametros || {}).forEach(([k, v]) => url.searchParams.set(k, v));
-    const r = await fetch(url, { headers: { Authorization: 'Bearer ' + this.token() } });
+    const opciones = { method: metodo, headers: { Authorization: 'Bearer ' + this.token() } };
+    if (cuerpo) { opciones.headers['Content-Type'] = 'application/json'; opciones.body = JSON.stringify(cuerpo); }
+    const r = await fetch(url, opciones);
     if (r.status === 401) { Orbita.datos.borrar('nube-cal-token'); throw new Error('renovar'); }
+    if (r.status === 403) throw new Error('permiso');
+    if (metodo === 'DELETE' && (r.status === 404 || r.status === 410)) return null; // ya no estaba
     if (!r.ok) throw new Error('google ' + r.status);
-    return r.json();
+    return r.status === 204 ? null : r.json();
   },
 
   // Trae los eventos de 2 semanas atrás a 3 meses adelante, de todos tus calendarios visibles
@@ -59,7 +64,7 @@ Orbita.calendario = {
           timeMin: desde.toISOString(), timeMax: hasta.toISOString(),
           singleEvents: 'true', orderBy: 'startTime', maxResults: '250'
         });
-        (r.items || []).filter((e) => e.status !== 'cancelled').forEach((e) => {
+        (r.items || []).filter((e) => e.status !== 'cancelled' && !(e.extendedProperties && e.extendedProperties.private && e.extendedProperties.private.orbita)).forEach((e) => {
           this.partirPorDia(e).forEach((x) => eventos.push(Object.assign(x, {
             id: e.id, cal: nombreCal(c), color: c.backgroundColor || '#8AB4F8',
             titulo: (e.summary || '(Sin título)').slice(0, 120), lugar: (e.location || '').slice(0, 80)
@@ -109,5 +114,117 @@ Orbita.calendario = {
   // Al abrir la app: si el permiso sigue vivo y los datos tienen más de 10 min, los refresca
   alAbrir() {
     if (this.token() && Date.now() - this.datos().actualizado > 10 * 60 * 1000) this.actualizar();
+    if (this.token() && this.copiando() && this.copiaPendiente()) this.sincronizarClases();
+  },
+
+  /* ---------- Copiar tus clases a Google Calendar ---------- */
+
+  copiando() { return Boolean(Orbita.datos.leer('nube-cal-escribir', false)); },
+  copiaPendiente() { return Boolean(Orbita.datos.leer('nube-cal-pendiente', false)); },
+
+  // Pide el permiso de crear eventos y copia todas las clases
+  async activarCopia() {
+    Orbita.datos.guardar('nube-cal-escribir', true); // así la conexión pide también "crear eventos"
+    Orbita.datos.guardar('nube-cal-pendiente', true);
+    const r = await Orbita.nube.conectarCalendario();
+    if (!r.ok) { Orbita.datos.borrar('nube-cal-escribir'); return { ok: false, error: r.error }; }
+    const s = await this.sincronizarClases();
+    if (!s.ok) { if (s.error === 'permiso') Orbita.datos.borrar('nube-cal-escribir'); return { ok: false, error: s.texto }; }
+    return { ok: true, creados: s.creados };
+  },
+
+  dejarDeCopiar() {
+    Orbita.datos.borrar('nube-cal-escribir');
+    Orbita.datos.borrar('nube-cal-pendiente');
+  },
+
+  // Cómo es una clase hoy (si cambia, hay que volver a copiarla)
+  firma(c, sem) { return JSON.stringify([c.nombre, c.dias, c.horarios || null, c.inicio, c.fin, c.aula || '', sem || null]); },
+
+  // Eventos de Google para una clase: uno por día de la semana, que se repite hasta el fin del semestre
+  eventosDeClase(c, sem) {
+    const A = Orbita.almacen;
+    const zona = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Bogota';
+    const desde = sem && sem.inicio > A.fecha() ? sem.inicio : A.fecha();
+    const hasta = sem && sem.fin ? new Date(sem.fin + 'T23:59:59').toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '') : null;
+    return (c.dias || []).map((dia) => {
+      const h = A.horarioDe(c, dia);
+      const d = A.aFecha(desde);
+      while (d.getDay() !== dia) d.setDate(d.getDate() + 1);
+      const f = A.fecha(d);
+      return {
+        summary: c.nombre, location: h.aula || '', description: 'Clase · copiada desde Órbita',
+        start: { dateTime: `${f}T${h.inicio}:00`, timeZone: zona },
+        end: { dateTime: `${f}T${h.fin}:00`, timeZone: zona },
+        recurrence: ['RRULE:FREQ=WEEKLY' + (hasta ? ';UNTIL=' + hasta : '')],
+        extendedProperties: { private: { orbita: 'clase', claseId: c.id } }
+      };
+    });
+  },
+
+  // Deja Google igual a tus clases: crea las nuevas, cambia las editadas y quita las borradas
+  async sincronizarClases() {
+    if (!this.copiando()) return { ok: true, creados: 0 };
+    if (!this.token()) { Orbita.datos.guardar('nube-cal-pendiente', true); return { ok: false, error: 'renovar', texto: 'Vuelve a conectar Google para copiar tus clases.' }; }
+    if (this.sincronizando) return { ok: true, creados: 0 };
+    this.sincronizando = true;
+    const A = Orbita.almacen;
+    const sem = A.semestre();
+    const mapa = Orbita.datos.leer('gcal-clases', {}); // claseId → { firma, ids }
+    const clases = A.todos('clases');
+    const archivo = A.todos('clasesArchivo');
+    let creados = 0;
+    try {
+      // Clases que ya no están: si se archivaron, su repetición termina; si se borraron, se quitan
+      for (const id of Object.keys(mapa)) {
+        if (clases.some((c) => c.id === id)) continue;
+        const vieja = archivo.find((c) => c.id === id);
+        for (const ev of mapa[id].ids) {
+          if (vieja && vieja.semestre && vieja.semestre.fin) {
+            const hasta = new Date(vieja.semestre.fin + 'T23:59:59').toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+            await this.pedir('/calendars/primary/events/' + encodeURIComponent(ev), {}, 'PATCH', { recurrence: ['RRULE:FREQ=WEEKLY;UNTIL=' + hasta] }).catch(() => null);
+          } else {
+            await this.pedir('/calendars/primary/events/' + encodeURIComponent(ev), {}, 'DELETE');
+          }
+        }
+        delete mapa[id];
+      }
+      // Clases nuevas o cambiadas
+      for (const c of clases) {
+        const firma = this.firma(c, sem);
+        if (mapa[c.id] && mapa[c.id].firma === firma) continue;
+        if (mapa[c.id]) for (const ev of mapa[c.id].ids) await this.pedir('/calendars/primary/events/' + encodeURIComponent(ev), {}, 'DELETE');
+        const ids = [];
+        for (const cuerpo of this.eventosDeClase(c, sem)) {
+          const r = await this.pedir('/calendars/primary/events', {}, 'POST', cuerpo);
+          ids.push(r.id);
+        }
+        mapa[c.id] = { firma, ids };
+        creados++;
+        Orbita.datos.guardar('gcal-clases', mapa); // guarda a medida que avanza
+      }
+      Orbita.datos.guardar('gcal-clases', mapa);
+      Orbita.datos.borrar('nube-cal-pendiente');
+      return { ok: true, creados };
+    } catch (e) {
+      Orbita.datos.guardar('gcal-clases', mapa);
+      Orbita.datos.guardar('nube-cal-pendiente', true);
+      const textos = { renovar: 'Vuelve a conectar Google para copiar tus clases.', permiso: 'Google no dio permiso para crear eventos. Al conectar, marca la casilla de crear y editar eventos.' };
+      return { ok: false, error: e.message, texto: textos[e.message] || 'No se pudieron copiar las clases. Revisa tu internet.' };
+    } finally {
+      this.sincronizando = false;
+    }
   }
 };
+
+// Cuando cambian tus clases o el semestre, se copian solas a Google (si está activado)
+(function () {
+  let espera = null;
+  window.addEventListener('orbita:cambio', (e) => {
+    const c = e.detail && e.detail.coleccion;
+    if (!['clases', 'semestre'].includes(c) || !Orbita.calendario.copiando()) return;
+    Orbita.datos.guardar('nube-cal-pendiente', true);
+    clearTimeout(espera);
+    espera = setTimeout(() => Orbita.calendario.sincronizarClases(), 1500);
+  });
+})();

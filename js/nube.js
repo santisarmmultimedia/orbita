@@ -221,6 +221,7 @@ const PERMISO_CALENDARIO = 'https://www.googleapis.com/auth/calendar.readonly';
 async function conectarCalendario() {
   const p = new GoogleAuthProvider();
   p.addScope(PERMISO_CALENDARIO);
+  if (O.datos.leer('nube-cal-escribir', false)) p.addScope('https://www.googleapis.com/auth/calendar.events'); // para copiar tus clases
   const u = auth.currentUser;
   const conGoogle = u && u.providerData.some((x) => x.providerId === 'google.com');
   if (u && u.email) p.setCustomParameters({ login_hint: u.email });

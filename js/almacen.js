@@ -165,6 +165,39 @@ Orbita.almacen = {
 
   /* ---------- Agenda ---------- */
 
+  /* ---------- Semestre: las clases solo salen entre estas fechas ---------- */
+
+  semestre() { return Orbita.datos.leer('semestre', null); },
+
+  guardarSemestre(s) {
+    Orbita.datos.guardar('semestre', s);
+    window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'semestre' } }));
+  },
+
+  // Nuevo semestre: las clases de ahora pasan a "Semestres anteriores" (no se borran)
+  nuevoSemestre(nuevo) {
+    const viejo = this.semestre() || { nombre: 'Semestre anterior', inicio: '', fin: this.fecha() };
+    const archivo = this.todos('clasesArchivo').concat(this.todos('clases').map((c) => Object.assign({}, c, { semestre: viejo })));
+    Orbita.datos.guardar('c:clasesArchivo', archivo);
+    Orbita.datos.guardar('semestre', nuevo);
+    this.guardarTodos('clases', []);
+  },
+
+  // Vuelve a usar una clase de un semestre anterior
+  reusarClase(id) {
+    const c = this.todos('clasesArchivo').find((x) => x.id === id);
+    if (!c) return;
+    const copia = Object.assign({}, c);
+    delete copia.id; delete copia.semestre;
+    return this.agregar('clases', copia);
+  },
+
+  // ¿Cuántos días faltan para que termine el semestre? (null si no hay fechas)
+  diasFinSemestre() {
+    const s = this.semestre();
+    return s && s.fin ? this.diasEntre(this.fecha(), s.fin) : null;
+  },
+
   // Horario de una clase para un día (puede ser distinto cada día)
   horarioDe(c, dia) {
     const h = c.horarios && c.horarios[dia];
@@ -179,7 +212,9 @@ Orbita.almacen = {
   // Clases, eventos y tareas planeadas de un día, ordenados por hora
   delDia(fechaTexto) {
     const dia = this.aFecha(fechaTexto).getDay();
-    const clases = this.todos('clases')
+    const sem = this.semestre();
+    const enSemestre = !sem || (fechaTexto >= sem.inicio && fechaTexto <= sem.fin); // en vacaciones no hay clases
+    const clases = (enSemestre ? this.todos('clases') : [])
       .filter((c) => (c.dias || []).includes(dia))
       .map((c) => { const h = this.horarioDe(c, dia); return { tipo: 'clase', coleccion: 'clases', id: c.id, titulo: c.nombre, inicio: h.inicio, fin: h.fin, lugar: h.aula, fecha: fechaTexto }; });
     const eventos = this.todos('eventos')
@@ -623,7 +658,7 @@ Orbita.almacen = {
 
   clavesCero(grupo) {
     if (grupo === 'finanzas') return this.CLAVES_FINANZAS.concat(['bolsillos-extra', 'reparto', 'colchon', 'resumen-visto', 'c:cuentas']);
-    if (grupo === 'agenda') return ['c:clases', 'c:eventos', 'c:tareas', 'c:planes', 'c:sesiones', 'cronometro'];
+    if (grupo === 'agenda') return ['c:clases', 'c:clasesArchivo', 'semestre', 'c:eventos', 'c:tareas', 'c:planes', 'c:sesiones', 'cronometro'];
     if (grupo === 'recuerdos') return ['c:recuerdos'];
     if (grupo === 'midia') {
       const claves = ['avisados'];

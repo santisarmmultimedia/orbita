@@ -227,6 +227,85 @@ Orbita.app = {
       </div></div>`;
   },
 
+  // Apartado de Ajustes: fechas del semestre, nuevo semestre, archivo y copia a Google
+  bloqueSemestre() {
+    const A = Orbita.almacen;
+    const s = A.semestre();
+    const archivo = A.todos('clasesArchivo').length;
+    const cal = Orbita.calendario;
+    const puedeCopiar = cal && Orbita.nube && cal.conectado();
+    return `<div class="semestre">
+      ${s ? `<p style="margin: 0"><strong>${Orbita.esc(s.nombre || 'Semestre')}</strong></p>
+        <p class="nota" style="margin: 0">${A.fechaCorta(s.inicio)} – ${A.fechaCorta(s.fin)} · ${A.todos('clases').length} clase(s). Fuera de estas fechas no salen clases.</p>`
+      : '<p class="nota" style="margin: 0">Pon las fechas del semestre y tus clases solo saldrán entre esas fechas (en vacaciones, la Agenda queda libre).</p>'}
+      <div class="opciones" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
+        <button class="boton" type="button" id="editar-semestre">${s ? 'Cambiar fechas' : 'Poner fechas'}</button>
+        <button class="boton" type="button" id="nuevo-semestre">Nuevo semestre</button>
+      </div>
+      ${archivo ? `<button class="boton" type="button" id="ver-archivo">Semestres anteriores (${archivo} clase${archivo > 1 ? 's' : ''})</button>` : ''}
+      ${puedeCopiar ? `<label class="campo campo--fila"><input type="checkbox" class="casilla" id="copiar-clases" ${cal.copiando() ? 'checked' : ''}>
+        <span class="campo__texto">Copiar mis clases a Google Calendar</span></label>
+        <p class="nota" id="estado-copiar" role="status" style="margin: 0">${cal.copiando() ? (cal.copiaPendiente() ? 'Hay cambios sin copiar: se copian cuando vuelvas a conectar Google.' : 'Tus clases se copian solas a Google Calendar (se repiten cada semana hasta el fin del semestre).') : 'Crea tus clases en Google Calendar como eventos que se repiten cada semana.'}</p>` : ''}
+    </div>`;
+  },
+
+  // Poner o cambiar las fechas del semestre (o las del nuevo, si nuevo = true)
+  abrirSemestre(nuevo) {
+    const A = Orbita.almacen;
+    const s = nuevo ? null : A.semestre();
+    this.abrirHoja(nuevo ? 'Nuevo semestre' : 'Fechas del semestre', () => `
+      <form class="formulario" novalidate>
+        ${nuevo ? `<p class="nota" style="margin: 0">Tus clases de ahora (${A.todos('clases').length}) pasan a "Semestres anteriores". No se borran y puedes reusar las que quieras.</p>` : ''}
+        <label class="campo"><span class="campo__texto">Nombre</span><input class="entrada" name="nombre" maxlength="40" autocomplete="off" placeholder="Séptimo semestre" value="${Orbita.esc(s ? s.nombre || '' : '')}"></label>
+        <div class="horario__horas">
+          <label class="campo"><span class="campo__texto">Empieza</span><input class="entrada" name="inicio" type="date" value="${s ? s.inicio : ''}"></label>
+          <label class="campo"><span class="campo__texto">Termina</span><input class="entrada" name="fin" type="date" value="${s ? s.fin : ''}"></label>
+        </div>
+        <p class="formulario__error" role="alert" hidden></p>
+        <button class="boton boton--principal" type="submit">${nuevo ? 'Empezar el nuevo semestre' : 'Guardar'}</button>
+        ${!nuevo && s ? '<button class="boton" type="button" data-quitar>Quitar fechas (clases todo el año)</button>' : ''}
+      </form>`,
+    (hoja) => {
+      const form = hoja.querySelector('form');
+      const quitar = form.querySelector('[data-quitar]');
+      if (quitar) quitar.addEventListener('click', () => { Orbita.datos.borrar('semestre'); window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'semestre' } })); this.cerrarHoja(); this.avisar('Sin fechas: las clases salen todo el año'); });
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const d = { nombre: form.nombre.value.trim().slice(0, 40), inicio: form.inicio.value, fin: form.fin.value };
+        const error = form.querySelector('.formulario__error');
+        if (!d.inicio || !d.fin) { error.textContent = 'Pon cuándo empieza y cuándo termina.'; error.hidden = false; return; }
+        if (d.fin <= d.inicio) { error.textContent = 'La fecha de terminar debe ser después de la de empezar.'; error.hidden = false; return; }
+        this.cerrarHoja();
+        if (nuevo) {
+          A.nuevoSemestre(d);
+          this.avisar('Nuevo semestre listo. Agrega tus clases nuevas.', { texto: '+ Clase', alTocar: () => Orbita.formularios.abrir('clase') });
+        } else {
+          A.guardarSemestre(d);
+          this.avisar('Fechas del semestre guardadas');
+        }
+        this.dibujar();
+      });
+    });
+  },
+
+  abrirNuevoSemestre() { this.abrirSemestre(true); },
+
+  // Clases de semestres anteriores, agrupadas, con "Reusar"
+  abrirArchivo() {
+    const A = Orbita.almacen;
+    const esc = Orbita.esc;
+    const grupos = {};
+    A.todos('clasesArchivo').forEach((c) => { const k = (c.semestre && (c.semestre.nombre || c.semestre.fin)) || 'Anterior'; (grupos[k] = grupos[k] || []).push(c); });
+    this.abrirHoja('Semestres anteriores', () => Object.entries(grupos).reverse().map(([nombre, lista]) => `
+      <span class="etiqueta">${esc(nombre)}</span>
+      <ul class="fin-lista">${lista.map((c) => `<li><span>${esc(c.nombre)}<small>${(c.dias || []).map((d) => 'DLMXJVS'[d]).join(' ')} · ${A.hora(c.inicio)}</small></span>
+        <button class="boton boton--pastilla" type="button" data-reusar="${c.id}">Reusar</button></li>`).join('')}</ul>`).join(''),
+    (hoja) => hoja.querySelectorAll('[data-reusar]').forEach((b) => b.addEventListener('click', () => {
+      A.reusarClase(b.dataset.reusar);
+      b.disabled = true; b.textContent = 'Agregada';
+    })));
+  },
+
   // Ajustes por apartados: Perfil, Configuración, Datos y Sesión
   dibujarAjustes() {
     if (!document.getElementById('contenido-ajustes')) return; // la ventana de Ajustes ya no está abierta
@@ -256,6 +335,11 @@ Orbita.app = {
         <section class="ajustes__apartado" aria-labelledby="ap-calendarios">
           <h3 class="ajustes__titulo" id="ap-calendarios">Calendarios</h3>
           ${this.bloqueCalendario()}
+        </section>
+
+        <section class="ajustes__apartado" aria-labelledby="ap-semestre">
+          <h3 class="ajustes__titulo" id="ap-semestre">Clases y semestre</h3>
+          ${this.bloqueSemestre()}
         </section>
 
         <section class="ajustes__apartado" aria-labelledby="ap-config">
@@ -376,6 +460,22 @@ Orbita.app = {
     });
     const bQuitar = document.getElementById('quitar-calendario');
     if (bQuitar) bQuitar.addEventListener('click', () => { cal.desconectar(); this.dibujarAjustes(); this.avisar('Google Calendar desconectado'); });
+    // Semestre
+    const bSem = document.getElementById('editar-semestre');
+    if (bSem) bSem.addEventListener('click', () => this.abrirSemestre(false));
+    const bNuevo = document.getElementById('nuevo-semestre');
+    if (bNuevo) bNuevo.addEventListener('click', () => this.abrirNuevoSemestre());
+    const bArch = document.getElementById('ver-archivo');
+    if (bArch) bArch.addEventListener('click', () => this.abrirArchivo());
+    const bCopiar = document.getElementById('copiar-clases');
+    if (bCopiar) bCopiar.addEventListener('change', async () => {
+      const n = document.getElementById('estado-copiar');
+      if (!bCopiar.checked) { Orbita.calendario.dejarDeCopiar(); n.textContent = 'Ya no se copian. Las que ya están en Google se quedan allá.'; return; }
+      n.textContent = 'Pidiendo permiso a Google…';
+      const r = await Orbita.calendario.activarCopia();
+      if (!r.ok) { bCopiar.checked = false; n.textContent = r.error || 'No se activó.'; return; }
+      n.textContent = `Listo: ${r.creados} clase(s) copiada(s) a Google Calendar.`;
+    });
     const salir = document.getElementById('cerrar-sesion');
     if (salir) salir.addEventListener('click', async () => {
       if (!salir.dataset.seguro) { salir.dataset.seguro = '1'; salir.textContent = 'Toca otra vez para cerrar sesión'; return; }
