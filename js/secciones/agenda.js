@@ -23,6 +23,7 @@ Orbita.secciones = Orbita.secciones || {};
     salida:  { nombre: 'Salida',  color: 'var(--recuerdos)' },
     cita:    { nombre: 'Cita',    color: 'var(--musica)' },
     reunion: { nombre: 'Reunión', color: 'var(--finanzas)' },
+    google:  { nombre: 'Google',  color: '#8AB4F8' },
     otro:    { nombre: 'Otro',    color: 'var(--texto-suave)' }
   };
   const tipo = (t) => TIPOS[t] || TIPOS.otro;
@@ -118,10 +119,10 @@ Orbita.secciones = Orbita.secciones || {};
       ${filas.length ? `<ol class="linea">
         ${filas.map((f) => f.libre
           ? `<li class="linea__libre"><span class="linea__hora">${A.hora(f.libre.inicio)}</span><span>Libre · ${A.minutos(f.libre.minutos)}</span></li>`
-          : `<li class="linea__item" style="--c: ${tipo(f.x.tipo).color}">
+          : `<li class="linea__item" style="--c: ${f.x.color || tipo(f.x.tipo).color}">
               <span class="linea__hora">${f.x.inicio ? A.hora(f.x.inicio) : 'Todo el día'}${f.x.fin ? `<br><small>${A.hora(f.x.fin)}</small>` : ''}</span>
               <button class="linea__tarjeta ${f.x.hecha ? 'linea__tarjeta--hecha' : ''}" type="button" data-abrir="${f.x.coleccion}:${f.x.id}">
-                <span class="linea__tipo">${tipo(f.x.tipo).nombre}${f.x.hecha ? ' · hecha' : ''}</span>
+                <span class="linea__tipo">${f.x.tipo === 'google' ? 'Google · ' + esc(f.x.cal || '') : tipo(f.x.tipo).nombre}${f.x.hecha ? ' · hecha' : ''}</span>
                 <strong>${esc(f.x.titulo)}</strong>
                 ${f.x.lugar ? `<span class="nota">${esc(f.x.lugar)}</span>` : ''}
               </button>
@@ -134,8 +135,25 @@ Orbita.secciones = Orbita.secciones || {};
       </div>`;
   }
 
+  // Un evento de Google: solo se mira (se cambia en Google Calendar)
+  function verGoogle(id) {
+    const x = Orbita.calendario.delDia(estado.dia).find((e) => e.id === id);
+    if (!x) return;
+    Orbita.app.abrirHoja(esc(x.titulo), () => `
+      <p class="nota" style="margin: 0">${nombreDia(x.fecha)} · ${x.inicio ? A.hora(x.inicio) + (x.fin ? ' – ' + A.hora(x.fin) : '') : 'Todo el día'}</p>
+      ${x.lugar ? `<p style="margin: 0">${esc(x.lugar)}</p>` : ''}
+      <p class="nota" style="margin: 0">Calendario: ${esc(x.cal || 'Google')}. Para cambiarlo o borrarlo, hazlo en Google Calendar.</p>`);
+  }
+
+  // Aviso cuando el permiso de Google venció
+  function avisoGoogle() {
+    if (!Orbita.calendario || !Orbita.calendario.pideRenovar() || !Orbita.nube) return '';
+    return `<div class="aviso-google"><span>${Orbita.icono('calendario', 18)} Vuelve a conectar Google Calendar para ver tus eventos al día.</span>
+      <button class="boton boton--pastilla" type="button" id="renovar-google">Conectar</button></div>`;
+  }
+
   function arriba() {
-    return `<section class="cal">${estado.vista === 'mes' ? mes() : semana()}</section>
+    return `${avisoGoogle()}<section class="cal">${estado.vista === 'mes' ? mes() : semana()}</section>
       <section class="linea-dia">${lineaDelDia()}</section>`;
   }
 
@@ -156,6 +174,12 @@ Orbita.secciones = Orbita.secciones || {};
     zona.querySelectorAll('[data-vista]').forEach((b) => b.addEventListener('click', () => { estado.vista = b.dataset.vista; otra(); }));
     zona.querySelectorAll('[data-nuevo]').forEach((b) => b.addEventListener('click', () => abrirNuevo(b.dataset.nuevo)));
     zona.querySelectorAll('[data-abrir]').forEach((b) => b.addEventListener('click', () => abrirItem(b.dataset.abrir)));
+    const renovar = zona.querySelector('#renovar-google');
+    if (renovar) renovar.addEventListener('click', async () => {
+      renovar.disabled = true;
+      const r = await Orbita.nube.conectarCalendario();
+      if (!r.ok && r.error) Orbita.app.avisar(r.error); else if (r.ok) Orbita.app.avisar('Google Calendar al día');
+    });
 
     // Deslizar la semana con el dedo
     const tira = document.getElementById('cal-semana');
@@ -178,6 +202,7 @@ Orbita.secciones = Orbita.secciones || {};
 
   function abrirItem(clave) {
     const [coleccion, id] = clave.split(':');
+    if (coleccion === 'google') return verGoogle(id);
     const item = A.todos(coleccion).find((x) => x.id === id);
     if (!item) return;
     if (coleccion === 'clases') return Orbita.formularios.abrir('clase', null, item);

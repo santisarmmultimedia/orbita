@@ -6,7 +6,8 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
 import {
   getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut,
-  createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, updateProfile
+  createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, updateProfile,
+  reauthenticateWithPopup, reauthenticateWithRedirect, linkWithPopup, linkWithRedirect
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import {
   getFirestore, collection, doc, setDoc, deleteDoc, getDocs, onSnapshot
@@ -212,6 +213,43 @@ async function entrar() {
   }
 }
 
+/* ---------- Google Calendar (solo lectura) ---------- */
+
+const PERMISO_CALENDARIO = 'https://www.googleapis.com/auth/calendar.readonly';
+
+// Pide a Google el permiso para ver tu calendario y guarda la llave (dura ~1 hora)
+async function conectarCalendario() {
+  const p = new GoogleAuthProvider();
+  p.addScope(PERMISO_CALENDARIO);
+  const u = auth.currentUser;
+  const conGoogle = u && u.providerData.some((x) => x.providerId === 'google.com');
+  if (u && u.email) p.setCustomParameters({ login_hint: u.email });
+  try {
+    const r = !u ? await signInWithPopup(auth, p) : conGoogle ? await reauthenticateWithPopup(u, p) : await linkWithPopup(u, p);
+    return await guardarLlaveCalendario(r);
+  } catch (e) {
+    if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment'].includes(e.code)) {
+      O.datos.guardar('nube-cal-esperando', true); // al volver de Google, guardamos la llave
+      if (!u) await signInWithRedirect(auth, p); else if (conGoogle) await reauthenticateWithRedirect(u, p); else await linkWithRedirect(u, p);
+      return { ok: false, error: '' };
+    }
+    if (e.code === 'auth/popup-closed-by-user' || e.code === 'auth/cancelled-popup-request') return { ok: false, error: '' };
+    const textos = {
+      'auth/user-mismatch': 'Elige la misma cuenta de Google con la que entraste a Órbita.',
+      'auth/credential-already-in-use': 'Esa cuenta de Google ya está usada en otra cuenta de Órbita.',
+      'auth/network-request-failed': 'Sin internet. Revisa tu conexión.'
+    };
+    return { ok: false, error: textos[e.code] || 'No se pudo conectar el calendario (' + (e.code || 'error') + ').' };
+  }
+}
+
+async function guardarLlaveCalendario(r) {
+  const c = r && GoogleAuthProvider.credentialFromResult(r);
+  if (!c || !c.accessToken) return { ok: false, error: 'Google no dio permiso para ver el calendario. Marca la casilla del calendario al conectar.' };
+  O.calendario.guardarToken(c.accessToken);
+  return O.calendario.actualizar();
+}
+
 /* ---------- Con correo y contraseña ---------- */
 // Errores de Firebase en palabras sencillas
 const ERRORES_CORREO = {
@@ -250,13 +288,17 @@ async function salir(borrarAqui) {
   estado.dejarDeEscuchar = null;
   await signOut(auth);
   O.datos.borrar('nube-uid');
+  if (O.calendario) O.calendario.desconectar(); // el calendario era de esa cuenta
   if (borrarAqui) {
     clavesLocales().forEach((k) => localStorage.removeItem(PREFIJO + k));
     location.reload();
   }
 }
 
-getRedirectResult(auth).catch((e) => { estado.error = 'No se pudo iniciar sesión (' + (e.code || 'error') + ').'; avisarCambio(); });
+getRedirectResult(auth).then((r) => {
+  // Volvimos de Google después de pedir el calendario
+  if (r && O.datos.leer('nube-cal-esperando', false)) { O.datos.borrar('nube-cal-esperando'); guardarLlaveCalendario(r); }
+}).catch((e) => { O.datos.borrar('nube-cal-esperando'); estado.error = 'No se pudo iniciar sesión (' + (e.code || 'error') + ').'; avisarCambio(); });
 
 onAuthStateChanged(auth, (usuario) => {
   estado.usuario = usuario;
@@ -277,6 +319,6 @@ window.addEventListener('online', () => { estado.error = null; subirPendientes()
 O.nube = {
   get usuario() { return estado.usuario; },
   get estado() { return estado; },
-  entrar, entrarCorreo, crearCuenta, recuperar, salir, marcar, subirAhora: subirPendientes
+  entrar, entrarCorreo, crearCuenta, recuperar, salir, marcar, subirAhora: subirPendientes, conectarCalendario
 };
 avisarCambio();

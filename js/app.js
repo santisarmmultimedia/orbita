@@ -38,6 +38,11 @@ Orbita.app = {
     // Primero la pantalla de inicio de sesión; la bienvenida sale cuando entras
     const conInicio = Orbita.inicio && Orbita.inicio.mostrarSiHaceFalta();
     if (!conInicio && Orbita.bienvenida) setTimeout(() => Orbita.bienvenida.mostrarSiHaceFalta(), 400);
+    // Google Calendar: refresca al abrir y al volver a la app
+    if (Orbita.calendario) {
+      Orbita.calendario.alAbrir();
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') Orbita.calendario.alAbrir(); });
+    }
   },
 
   /* ---------- Avisos de pagos (notificaciones) ---------- */
@@ -199,6 +204,29 @@ Orbita.app = {
     this.dibujarAjustes();
   },
 
+  // El apartado de Google Calendar en Ajustes
+  bloqueCalendario() {
+    const cal = Orbita.calendario;
+    if (!cal || !Orbita.nube) {
+      return '<div id="zona-calendario"><p class="nota" style="margin: 0">Google Calendar se conecta en la app publicada, con internet.</p></div>';
+    }
+    if (!cal.conectado()) {
+      return `<div id="zona-calendario">
+        <button class="boton boton--principal" type="button" id="conectar-calendario">${Orbita.icono('calendario')} Conectar Google Calendar</button>
+        <p class="nota" style="margin: 0">Órbita solo <strong>ve</strong> tus eventos; no los cambia ni los borra. La primera vez Google puede decir “app no verificada”: toca Avanzado → Ir a Órbita.</p></div>`;
+    }
+    const d = cal.datos();
+    const cuando = d.actualizado ? new Date(d.actualizado).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'nunca';
+    return `<div id="zona-calendario">
+      <p style="margin: 0"><strong>Google Calendar conectado</strong></p>
+      <p class="nota" style="margin: 0">${cal.pideRenovar() ? 'El permiso de Google venció: toca Actualizar para renovarlo.' : `${d.lista.length} evento(s) de ${d.calendarios.length} calendario(s) · actualizado ${cuando}`}</p>
+      ${d.calendarios.length ? `<p class="nota" style="margin: 0">${d.calendarios.map((c) => Orbita.esc(c)).join(' · ')}</p>` : ''}
+      <div class="opciones" style="grid-template-columns: repeat(2, minmax(0, 1fr))">
+        <button class="boton" type="button" id="actualizar-calendario">Actualizar</button>
+        <button class="boton" type="button" id="quitar-calendario">Desconectar</button>
+      </div></div>`;
+  },
+
   // Ajustes por apartados: Perfil, Configuración, Datos y Sesión
   dibujarAjustes() {
     if (!document.getElementById('contenido-ajustes')) return; // la ventana de Ajustes ya no está abierta
@@ -223,6 +251,11 @@ Orbita.app = {
             : `<button class="boton boton--principal boton--google" type="button" id="entrar-google" ${Orbita.nube ? '' : 'disabled'}><span aria-hidden="true">G</span> Iniciar sesión con Google</button>
                <button class="boton" type="button" id="entrar-correo" ${Orbita.nube ? '' : 'disabled'}>${Orbita.icono('sobre')} Entrar o crear cuenta con correo</button>`}
           <p class="nota ajustes__pronto" id="estado-nube" role="status">${this.textoNube()}</p>
+        </section>
+
+        <section class="ajustes__apartado" aria-labelledby="ap-calendarios">
+          <h3 class="ajustes__titulo" id="ap-calendarios">Calendarios</h3>
+          ${this.bloqueCalendario()}
         </section>
 
         <section class="ajustes__apartado" aria-labelledby="ap-config">
@@ -320,6 +353,29 @@ Orbita.app = {
         });
       });
     });
+    // Google Calendar
+    const cal = Orbita.calendario;
+    const zonaCal = document.getElementById('zona-calendario');
+    const conectarCal = async (b) => {
+      b.disabled = true;
+      zonaCal.querySelector('.nota').textContent = 'Conectando con Google…';
+      const r = await Orbita.nube.conectarCalendario();
+      if (r.ok) this.avisar(`Google Calendar conectado: ${r.cuantos} evento(s)`);
+      this.dibujarAjustes();
+      if (!r.ok && r.error) { const n = document.querySelector('#zona-calendario .nota'); if (n) n.textContent = r.error; }
+    };
+    const bCal = document.getElementById('conectar-calendario');
+    if (bCal) bCal.addEventListener('click', () => conectarCal(bCal));
+    const bAct = document.getElementById('actualizar-calendario');
+    if (bAct) bAct.addEventListener('click', async () => {
+      bAct.disabled = true;
+      const r = await cal.actualizar();
+      if (!r.ok && r.error === 'renovar') return conectarCal(bAct);
+      this.avisar(r.ok ? `Listo: ${r.cuantos} evento(s)` : r.error);
+      this.dibujarAjustes();
+    });
+    const bQuitar = document.getElementById('quitar-calendario');
+    if (bQuitar) bQuitar.addEventListener('click', () => { cal.desconectar(); this.dibujarAjustes(); this.avisar('Google Calendar desconectado'); });
     const salir = document.getElementById('cerrar-sesion');
     if (salir) salir.addEventListener('click', async () => {
       if (!salir.dataset.seguro) { salir.dataset.seguro = '1'; salir.textContent = 'Toca otra vez para cerrar sesión'; return; }

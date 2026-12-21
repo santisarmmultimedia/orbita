@@ -745,3 +745,8 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 /* Días marcados: el día se rellena (el chulito tapaba la letra) */
 .opcion[data-dia][aria-pressed="true"] { background: var(--acento); color: var(--sobre-acento); }
 .opcion[data-dia][aria-pressed="true"]::after { display: none; }
+
+/* Google Calendar */
+#zona-calendario { display: grid; gap: 10px; }
+.aviso-google { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; margin-bottom: 12px; border-radius: 18px; background: color-mix(in srgb, #8AB4F8 18%, transparent); font-size: 0.875rem; }
+.aviso-google span { display: flex; align-items: center; gap: 8px; }

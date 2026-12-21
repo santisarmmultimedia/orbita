@@ -191,7 +191,8 @@ Orbita.almacen = {
       .map((p) => ({ p, t: tareas.find((t) => t.id === p.tareaId) }))
       .filter(({ t }) => t)
       .map(({ p, t }) => ({ tipo: 'tarea', coleccion: 'planes', id: p.id, tareaId: t.id, hecha: t.hecha, titulo: t.titulo, inicio: p.inicio, fin: p.fin, fecha: fechaTexto }));
-    return clases.concat(eventos, planes).sort((a, b) => (a.inicio || '99').localeCompare(b.inicio || '99'));
+    const google = Orbita.calendario ? Orbita.calendario.delDia(fechaTexto) : []; // tu Google Calendar
+    return clases.concat(eventos, planes, google).sort((a, b) => (a.inicio || '99').localeCompare(b.inicio || '99'));
   },
 
   // ¿Este evento pasa este día? (una vez, cada semana o cada mes)
