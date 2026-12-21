@@ -750,3 +750,9 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 #zona-calendario { display: grid; gap: 10px; }
 .aviso-google { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; margin-bottom: 12px; border-radius: 18px; background: color-mix(in srgb, #8AB4F8 18%, transparent); font-size: 0.875rem; }
 .aviso-google span { display: flex; align-items: center; gap: 8px; }
+
+/* Empezar de cero */
+.cero__lista { display: grid; gap: 8px; }
+.cero__opcion { display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px; border-radius: 16px; border: 1px solid var(--borde); background: var(--superficie); cursor: pointer; }
+.cero__opcion small { display: block; color: var(--texto-suave); font-size: 0.8125rem; margin-top: 2px; }
+.cero__opcion .casilla { flex: none; margin-top: 2px; }

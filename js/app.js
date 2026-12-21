@@ -294,9 +294,9 @@ Orbita.app = {
 
         <section class="ajustes__apartado" aria-labelledby="ap-datos">
           <h3 class="ajustes__titulo" id="ap-datos">Datos</h3>
-          <div class="fila__texto"><strong>Empezar Finanzas de cero</strong>
-            <span class="nota">Borra dinero, bolsillos, gastos, ingresos, pagos, deudas y metas${movimientos ? ` (${movimientos} registros)` : ''}. No toca tu Agenda, tus tareas ni tus Recuerdos.</span></div>
-          <button class="boton boton--peligro" type="button" id="reiniciar-finanzas" ${movimientos || A.totalCuentas() ? '' : 'disabled'}>Empezar Finanzas de cero</button>
+          <div class="fila__texto"><strong>Empezar de cero</strong>
+            <span class="nota">Borra lo que elijas (Finanzas, Agenda, Recuerdos, bloques). Tu cuenta, tu nombre, el tema y Google Calendar se quedan.</span></div>
+          <button class="boton boton--peligro" type="button" id="empezar-cero">Empezar de cero</button>
           <div class="fila__texto"><strong>Copia de seguridad</strong>
             <span class="nota">${Orbita.nube && Orbita.nube.usuario ? 'Tus datos ya se guardan en la nube (menos las fotos, que quedan en este celular). Una copia extra sirve para guardar también las fotos.' : 'Sin cuenta, tus datos viven solo en este celular. Descarga una copia de vez en cuando y guárdala (en Archivos, Drive o tu correo).'}</span></div>
           <label class="campo campo--fila"><input type="checkbox" class="casilla" id="copia-fotos"><span class="campo__texto">Incluir fotos (el archivo pesa más)</span></label>
@@ -391,18 +391,41 @@ Orbita.app = {
     });
     document.getElementById('exportar').addEventListener('click', () => this.exportarCopia(zona.querySelector('#copia-fotos').checked));
     document.getElementById('importar').addEventListener('click', () => this.importarCopia());
-    // Borrar Finanzas: hay que tocar dos veces
-    const reiniciar = document.getElementById('reiniciar-finanzas');
-    reiniciar.addEventListener('click', () => {
-      if (!reiniciar.dataset.seguro) {
-        reiniciar.dataset.seguro = '1';
-        reiniciar.textContent = 'Toca otra vez para borrar todo lo de Finanzas';
-        return;
-      }
-      Orbita.almacen.reiniciarFinanzas();
-      this.dibujar();
-      this.dibujarAjustes();
-      this.avisar('Finanzas quedó en cero');
+    document.getElementById('empezar-cero').addEventListener('click', () => this.abrirCero());
+  },
+
+  // Empezar de cero: eliges qué borrar, ofreces copia y confirmas escribiendo BORRAR
+  abrirCero() {
+    const A = Orbita.almacen;
+    const nube = Orbita.nube && Orbita.nube.usuario;
+    this.abrirHoja('Empezar de cero', () => `
+      <p class="nota" style="margin: 0">Elige qué borrar. ${nube ? 'También se borra de la nube y de tus otros celulares.' : 'Se borra de este celular.'}</p>
+      <div class="cero__lista">
+        ${Object.entries(A.GRUPOS_CERO).map(([id, g]) => {
+          const n = A.cuantosCero(id);
+          return `<label class="cero__opcion"><input type="checkbox" class="casilla" data-cero="${id}" checked>
+            <span><strong>${g.nombre}${n ? ` · ${n}` : ''}</strong><small>${g.detalle}</small></span></label>`;
+        }).join('')}
+      </div>
+      <button class="boton" type="button" id="cero-copia">${Orbita.icono('descargar')} Descargar una copia antes</button>
+      <p class="nota" id="estado-copia" role="status" style="margin: 0"></p>
+      <label class="campo"><span class="campo__texto">Para confirmar, escribe BORRAR</span>
+        <input class="entrada" id="cero-confirmar" autocomplete="off" autocapitalize="characters" maxlength="10" placeholder="BORRAR"></label>
+      <p class="formulario__error" role="alert" hidden></p>
+      <button class="boton boton--peligro" type="button" id="cero-borrar">Borrar lo elegido</button>`,
+    (hoja) => {
+      hoja.querySelector('#cero-copia').addEventListener('click', () => this.exportarCopia(true));
+      const error = hoja.querySelector('.formulario__error');
+      hoja.querySelector('#cero-borrar').addEventListener('click', async () => {
+        const grupos = [...hoja.querySelectorAll('[data-cero]:checked')].map((c) => c.dataset.cero);
+        const mal = (t) => { error.textContent = t; error.hidden = false; };
+        if (!grupos.length) return mal('Marca al menos una parte para borrar.');
+        if (hoja.querySelector('#cero-confirmar').value.trim().toUpperCase() !== 'BORRAR') return mal('Escribe BORRAR para confirmar.');
+        await A.empezarDeCero(grupos);
+        this.cerrarHoja();
+        this.dibujar();
+        this.avisar('Listo: empezaste de cero (' + grupos.map((g) => A.GRUPOS_CERO[g].nombre).join(', ') + ')');
+      });
     });
   },
 

@@ -51,6 +51,21 @@ Orbita.fotos = {
     db.transaction('fotos', 'readwrite').objectStore('fotos').delete(id);
   },
 
+  // Borra todas las fotos de este celular (para Empezar de cero)
+  async borrarTodas() {
+    this.urls.forEach((u) => URL.revokeObjectURL(u));
+    this.urls.clear();
+    this.memoria.clear();
+    const db = await this.abrir();
+    if (!db) return;
+    await new Promise((ok) => {
+      const t = db.transaction('fotos', 'readwrite');
+      t.objectStore('fotos').clear();
+      t.oncomplete = ok;
+      t.onerror = ok;
+    });
+  },
+
   // Todas las fotos guardadas: [{ id, grande, mini }] (para la copia de seguridad)
   async todas() {
     const db = await this.abrir();
