@@ -11,6 +11,7 @@ Orbita.secciones = Orbita.secciones || {};
   const esc = Orbita.esc;
   const TMDB_CLAVE = 'a99d76698fd3d9c6ac18fec5ef2144f3'; // clave de solo lectura (uso personal)
   const TMDB = 'https://api.themoviedb.org/3';
+  const CLAVE_GOOGLE = 'AIzaSyAGvEGJcB4gI2Jbqiux8u_gniwTbjUy1Uo'; // la misma de Firebase (proyecto orbita); sirve si Books API está activada
 
   // Pestañas: color y palabras de cada una
   const TABS = {
@@ -41,7 +42,7 @@ Orbita.secciones = Orbita.secciones || {};
 
   // Portada: solo imágenes de TMDB o Google Books; si no hay, un cuadro de color con la inicial
   function portada(x, clase = 'ent-portada') {
-    const ok = x.portada && /^https:\/\/(image\.tmdb\.org|books\.google\.com|books\.googleusercontent\.com)\//.test(x.portada);
+    const ok = x.portada && /^https:\/\/(image\.tmdb\.org|books\.google\.com|books\.googleusercontent\.com|covers\.openlibrary\.org)\//.test(x.portada);
     return ok ? `<img class="${clase}" src="${esc(x.portada)}" alt="" loading="lazy">`
       : `<span class="${clase} ent-portada--vacia" aria-hidden="true">${esc((x.titulo || '?').charAt(0).toUpperCase())}</span>`;
   }
@@ -129,7 +130,7 @@ Orbita.secciones = Orbita.secciones || {};
           <ul class="ent-lista">${items.slice(0, 4).map(fila).join('')}</ul>
         </section>` : '').join('')}
       ${!lista.length ? `<p class="nota" style="text-align: center">Aún no tienes ${t.varias}. Toca "+ Agregar" y busca por el nombre.</p>` : ''}
-      <p class="nota ent-fuente">${tabId === 'libros' ? 'Datos de libros: Google Books.' : 'Datos de películas y series: TMDB. Esta app usa TMDB, pero no está avalada ni certificada por TMDB.'}</p>`;
+      <p class="nota ent-fuente">${tabId === 'libros' ? 'Datos de libros: Google Books y Open Library.' : 'Datos de películas y series: TMDB. Esta app usa TMDB, pero no está avalada ni certificada por TMDB.'}</p>`;
   }
 
   function fila(x) {
@@ -174,14 +175,27 @@ Orbita.secciones = Orbita.secciones || {};
   async function buscarEn(tabId, texto) {
     const q = encodeURIComponent(texto);
     if (tabId === 'libros') {
-      const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=12&printType=books`);
+      // 1) Google Books (con la clave del proyecto); 2) si falla o no trae nada, Open Library (gratis, sin clave)
+      try {
+        const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=12&printType=books&key=${CLAVE_GOOGLE}`);
+        if (r.ok) {
+          const d = await r.json();
+          const lista = (d.items || []).map((v) => {
+            const i = v.volumeInfo || {};
+            return { fuente: 'gb', fuenteId: v.id, titulo: i.title || 'Sin título', autor: (i.authors || [])[0] || '', anio: (i.publishedDate || '').slice(0, 4),
+              paginas: i.pageCount || 0, generos: (i.categories || []).slice(0, 2), portada: ((i.imageLinks || {}).thumbnail || '').replace(/^http:/, 'https:') };
+          });
+          if (lista.length) return lista;
+        }
+      } catch { /* sigue con Open Library */ }
+      const r = await fetch(`https://openlibrary.org/search.json?q=${q}&limit=12&fields=key,title,author_name,number_of_pages_median,cover_i,first_publish_year`);
       if (!r.ok) throw new Error('libros');
       const d = await r.json();
-      return (d.items || []).map((v) => {
-        const i = v.volumeInfo || {};
-        return { fuente: 'gb', fuenteId: v.id, titulo: i.title || 'Sin título', autor: (i.authors || [])[0] || '', anio: (i.publishedDate || '').slice(0, 4),
-          paginas: i.pageCount || 0, generos: (i.categories || []).slice(0, 2), portada: ((i.imageLinks || {}).thumbnail || '').replace(/^http:/, 'https:') };
-      });
+      return (d.docs || []).map((b) => ({
+        fuente: 'ol', fuenteId: b.key, titulo: b.title || 'Sin título', autor: (b.author_name || [])[0] || '',
+        anio: b.first_publish_year ? String(b.first_publish_year) : '', paginas: b.number_of_pages_median || 0, generos: [],
+        portada: b.cover_i ? `https://covers.openlibrary.org/b/id/${b.cover_i}-M.jpg` : ''
+      }));
     }
     const tipo = tabId === 'series' ? 'tv' : 'movie';
     const r = await fetch(`${TMDB}/search/${tipo}?api_key=${TMDB_CLAVE}&language=es-CO&include_adult=false&query=${q}`);
