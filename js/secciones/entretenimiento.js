@@ -204,17 +204,36 @@ Orbita.secciones = Orbita.secciones || {};
       <p class="nota ent-fuente">${tabId === 'libros' ? 'Datos de libros: Google Books y Open Library.' : 'Datos de películas y series: TMDB. Esta app usa TMDB, pero no está avalada ni certificada por TMDB.'}</p>`;
   }
 
+  /* ---------- Temporadas vistas (series) ---------- */
+  // Las que ya tachaste. Las series viejas (con "voy en la T3") tachan solas las anteriores.
+  function vistasDe(x) {
+    if (Array.isArray(x.vistas)) return x.vistas.slice().sort((a, b) => a - b);
+    return x.temporada > 1 ? Array.from({ length: x.temporada - 1 }, (_, i) => i + 1) : [];
+  }
+  function totalDe(x, vistas) { return Math.max(x.temporadas || 0, ...(vistas || vistasDe(x)), 0); }
+  function siguiente(x) {
+    const v = vistasDe(x), total = totalDe(x, v);
+    for (let k = 1; k <= Math.max(total, 1); k++) if (!v.includes(k)) return k;
+    return total + 1;
+  }
+
   function fila(x) {
     let sub = (x.generos || []).slice(0, 2).join(', ') || (x.anio || '');
-    if (x.tipo === 'serie' && x.estado === 'viendo' && (x.temporada || x.capitulo)) sub = `T${x.temporada || 1} · Capítulo ${x.capitulo || 1}`;
+    let avanceSerie = null;
+    if (x.tipo === 'serie' && x.estado === 'viendo') {
+      const v = vistasDe(x), total = totalDe(x, v);
+      sub = total ? `${v.length} de ${total} temporadas · vas en la T${siguiente(x)}` : `Vas en la T${siguiente(x)}`;
+      if (total) avanceSerie = Math.round(v.length / total * 100);
+    }
     if (x.tipo === 'libro') sub = x.estado === 'leyendo' && x.paginas ? `Página ${x.paginaActual || 0} de ${x.paginas}` : (x.autor || sub);
     const avance = x.tipo === 'libro' && x.estado === 'leyendo' && x.paginas ? Math.round(Math.min(1, (x.paginaActual || 0) / x.paginas) * 100) : null;
     const t = TABS[tabDe(x.tipo)];
-    const rapido = x.estado === 'viendo' ? '+1 cap.' : x.estado === 'leyendo' ? 'Página' : x.estado === 'porVer' ? 'Ya la vi' : (x.estado === 'pendiente' || x.estado === 'quiero') ? 'Empecé' : '';
+    const rapido = x.estado === 'viendo' ? `Terminé T${siguiente(x)}` : x.estado === 'leyendo' ? 'Página' : x.estado === 'porVer' ? 'Ya la vi' : (x.estado === 'pendiente' || x.estado === 'quiero') ? 'Empecé' : '';
     return `<li class="ent-item"><button type="button" class="ent-fila" data-item="${x.id}">
       ${portada(x)}
       <span class="ent-fila__texto"><strong>${esc(x.titulo)}</strong><small>${esc(String(sub))}</small>
-        ${avance !== null ? `<span class="b__avance" aria-hidden="true"><span style="width: ${avance}%; background: var(--libros-tinta)"></span></span>` : ''}</span>
+        ${avance !== null ? `<span class="b__avance" aria-hidden="true"><span style="width: ${avance}%; background: var(--libros-tinta)"></span></span>` : ''}
+        ${avanceSerie !== null ? `<span class="b__avance" aria-hidden="true"><span style="width: ${avanceSerie}%; background: var(--series-tinta)"></span></span>` : ''}</span>
       ${x.estrellas && x.estado === t.hecho ? estrellas(x.estrellas, 12) : ''}
     </button>${rapido ? `<button type="button" class="boton boton--pastilla ent-rapido" data-rapido="${x.id}" aria-label="${rapido}: ${esc(x.titulo)}">${rapido}</button>` : ''}</li>`;
   }
@@ -432,9 +451,18 @@ Orbita.secciones = Orbita.secciones || {};
     const tabId = tabDe(x.tipo);
     const t = TABS[tabId];
     if (x.estado === 'viendo') {
-      const cap = (x.capitulo || 0) + 1;
-      A.actualizar('entretenimiento', id, { capitulo: cap, temporada: x.temporada || 1 });
-      Orbita.app.avisar(`${x.titulo}: T${x.temporada || 1} · Capítulo ${cap}`, { texto: '¿La terminaste?', alTocar: () => editar(tabId, {}, A.todos('entretenimiento').find((i) => i.id === id), 'terminada') });
+      const k = siguiente(x);
+      const antes = { vistas: x.vistas, temporada: x.temporada };
+      const vistas = vistasDe(x).concat(k).sort((a, b) => a - b);
+      const total = totalDe(x, vistas);
+      A.actualizar('entretenimiento', id, { vistas, temporada: k + 1 });
+      if (total && vistas.length >= total) {
+        // Era la última: a puntuar
+        editar(tabId, {}, A.todos('entretenimiento').find((i) => i.id === id), 'terminada');
+        Orbita.app.avisar(`¡Terminaste ${x.titulo}! Ponle estrellas`);
+      } else {
+        Orbita.app.avisar(`${x.titulo}: T${k} tachada · sigues con la T${k + 1}`, { texto: 'Deshacer', alTocar: () => A.actualizar('entretenimiento', id, antes) });
+      }
     } else if (x.estado === 'leyendo') {
       editar(tabId, {}, x, 'leyendo');
     } else if (x.estado === 'porVer') {
@@ -466,9 +494,11 @@ Orbita.secciones = Orbita.secciones || {};
           <div class="ent-estrellas-botones">${[1, 2, 3, 4, 5].map((i) => `<button type="button" data-estrella="${i}" aria-label="${i} estrella${i > 1 ? 's' : ''}" aria-pressed="${i <= nota}">${Orbita.icono('estrella', 34)}</button>`).join('')}</div>
           <span class="nota" id="ent-nota-texto">${nota ? nota + ' de 5 · ' : ''}${textoNota[nota]}</span>
         </fieldset>
-        ${tabId === 'series' ? `<div class="horario__horas" data-sec="progreso">
-          <label class="campo"><span class="campo__texto">Temporada</span><input class="entrada" name="temporada" inputmode="numeric" maxlength="3" value="${x.temporada || ''}" placeholder="1"></label>
-          <label class="campo"><span class="campo__texto">Capítulo</span><input class="entrada" name="capitulo" inputmode="numeric" maxlength="4" value="${x.capitulo || ''}" placeholder="1"></label></div>` : ''}
+        ${tabId === 'series' ? `<fieldset class="campo ent-temps" data-sec="progreso"><legend class="campo__texto">Temporadas que ya viste</legend>
+          <div class="ent-temps__cabeza"><strong id="ent-temps-cuenta"></strong><span class="b__avance" aria-hidden="true"><span id="ent-temps-barra" style="background: var(--series-tinta)"></span></span></div>
+          <div class="ent-temps__lista" id="ent-temps"></div>
+          <label class="campo ent-temps__total" ${x.temporadas ? 'hidden' : ''}><span class="campo__texto">¿Cuántas temporadas tiene?</span><input class="entrada" name="temporadas" inputmode="numeric" maxlength="2" value="${x.temporadas || ''}" placeholder="8"></label>
+        </fieldset>` : ''}
         ${tabId === 'libros' ? `<div class="horario__horas" data-sec="progreso">
           <label class="campo"><span class="campo__texto">Voy en la página</span><input class="entrada" name="paginaActual" inputmode="numeric" maxlength="5" value="${x.paginaActual || ''}" placeholder="0"></label>
           <label class="campo"><span class="campo__texto">Páginas en total</span><input class="entrada" name="paginas" inputmode="numeric" maxlength="5" value="${x.paginas || ''}" placeholder="300"></label></div>` : ''}
@@ -499,6 +529,39 @@ Orbita.secciones = Orbita.secciones || {};
         mostrar();
       }));
       mostrar();
+      // Temporadas para tachar
+      let vistas = vistasDe(x);
+      let totalTemps = totalDe(x, vistas);
+      const zonaTemps = form.querySelector('#ent-temps');
+      const pintarTemps = () => {
+        if (!zonaTemps) return;
+        const n = Math.max(totalTemps, 1);
+        zonaTemps.innerHTML = Array.from({ length: n }, (_, i) => i + 1).map((k) => `<button type="button" class="ent-temp" data-temp="${k}" aria-pressed="${vistas.includes(k)}" aria-label="Temporada ${k}${vistas.includes(k) ? ', vista' : ''}">${vistas.includes(k) ? Orbita.icono('check', 14) : ''}T${k}</button>`).join('');
+        form.querySelector('#ent-temps-cuenta').textContent = totalTemps ? `${vistas.length} de ${totalTemps} temporadas` : `${vistas.length} temporada(s) vista(s)`;
+        form.querySelector('#ent-temps-barra').style.width = totalTemps ? `${Math.round(vistas.length / totalTemps * 100)}%` : '0';
+      };
+      if (zonaTemps) {
+        pintarTemps();
+        zonaTemps.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-temp]');
+          if (!b) return;
+          const k = Number(b.dataset.temp);
+          vistas = vistas.includes(k) ? vistas.filter((v) => v !== k) : vistas.concat(k).sort((a, c) => a - c);
+          pintarTemps();
+          // Tachaste todas: pasa a Terminada para puntuarla
+          if (totalTemps && vistas.length >= totalTemps && elegido !== 'terminada') {
+            form.querySelector('[data-estado="terminada"]').click();
+            Orbita.app.avisar('¡Las viste todas! Ponle estrellas');
+          }
+        });
+        const inTotal = form.querySelector('input[name="temporadas"]');
+        inTotal.addEventListener('input', () => {
+          const v = parseInt(inTotal.value.replace(/\D/g, ''), 10);
+          totalTemps = Math.min(Number.isFinite(v) ? v : 0, 60);
+          vistas = vistas.filter((k) => !totalTemps || k <= totalTemps);
+          pintarTemps();
+        });
+      }
       const quitar = form.querySelector('[data-quitar]');
       if (quitar) quitar.addEventListener('click', () => {
         const antes = A.todos('entretenimiento');
@@ -515,8 +578,8 @@ Orbita.secciones = Orbita.secciones || {};
         const datos = {
           tipo: t.tipo, titulo, estado: elegido, estrellas: elegido === t.hecho ? nota : 0, nota: elegido === t.hecho ? form.nota.value.trim().slice(0, 140) : (x.nota || ''),
           fuente: x.fuente || 'manual', fuenteId: x.fuenteId || null, portada: x.portada || '', anio: x.anio || '',
-          generos: x.generos || [], autor: x.autor || '', duracion: x.duracion || 0, temporadas: x.temporadas || 0,
-          temporada: num('temporada'), capitulo: num('capitulo'),
+          generos: x.generos || [], autor: x.autor || '', duracion: x.duracion || 0, temporadas: tabId === 'series' ? (totalTemps || 0) : (x.temporadas || 0),
+          vistas: tabId === 'series' ? (elegido === 'terminada' && totalTemps ? Array.from({ length: totalTemps }, (_, i) => i + 1) : elegido === 'pendiente' ? [] : vistas) : undefined,
           paginas: num('paginas') !== undefined ? num('paginas') : (x.paginas || 0), paginaActual: num('paginaActual'),
           // La fecha cuenta para el Wrapped: cuando lo terminas (o lo agregas ya terminado)
           fecha: elegido === t.hecho ? (existente && existente.estado === t.hecho && existente.fecha ? existente.fecha : A.fecha()) : (x.fecha || ''),

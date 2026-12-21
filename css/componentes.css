@@ -939,3 +939,12 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 
 .ent-wrapped--ano { background: #0A0C1B; color: var(--c); border: 2px solid var(--c); }
 .ent-wrapped--ano .ent-wrapped__ver { background: var(--c); color: #0A0C1B; }
+
+/* ---------- Temporadas vistas (series) ---------- */
+.ent-temps { display: grid; gap: 10px; border: 0; padding: 0; margin: 0; }
+.ent-temps__cabeza { display: grid; gap: 6px; }
+.ent-temps__cabeza .b__avance { margin-top: 0; }
+.ent-temps__lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
+.ent-temp { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; border-radius: 14px; border: 1px solid var(--borde, #ffffff22); background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.ent-temp[aria-pressed="true"] { background: var(--series); border-color: var(--series); color: #0A0C1B; text-decoration: line-through; text-decoration-thickness: 2px; }
+.ent-temps__total[hidden] { display: none; }
