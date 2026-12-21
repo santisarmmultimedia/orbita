@@ -794,7 +794,7 @@ Orbita.secciones = Orbita.secciones || {};
 
   // La sección se llama "musica" por dentro (así no cambia nada de lo guardado)
   Orbita.secciones.musica = {
-    nombre: 'Entreten.',
+    nombre: 'Entretenimiento',
     titulo: 'Entretenimiento',
     color: 'musica',
     dibujar() { return '<div id="zona-ent" class="ent"></div>'; },

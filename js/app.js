@@ -5,10 +5,10 @@ window.Orbita = window.Orbita || {};
 
 Orbita.app = {
   ORDEN: [
-    { id: 'miDia',     punto: 'var(--acento)' },
-    { id: 'agenda',    punto: 'var(--agenda)' },
-    { id: 'finanzas',  punto: 'var(--finanzas)' },
-    { id: 'musica',    punto: 'var(--musica)' }
+    { id: 'miDia',    icono: 'sol' },
+    { id: 'agenda',   icono: 'calendario' },
+    { id: 'finanzas', icono: 'cartera' },
+    { id: 'musica',   icono: 'pantalla' }
   ],
   actual: 'miDia',
 
@@ -138,10 +138,10 @@ Orbita.app = {
 
   dibujarBarra() {
     const barra = document.getElementById('barra');
-    barra.innerHTML = this.ORDEN.map(({ id, punto }) => {
+    barra.innerHTML = this.ORDEN.map(({ id, icono }) => {
       const activa = id === this.actual;
       return `<button type="button" data-seccion="${id}" ${activa ? 'aria-current="page"' : ''}>
-        <span class="punto" style="background: ${activa ? punto : 'transparent'}"></span>${Orbita.secciones[id].nombre}
+        ${Orbita.icono(icono, 22)}<span>${Orbita.secciones[id].nombre}</span>
       </button>`;
     }).join('');
     barra.querySelectorAll('button').forEach((boton) => {

@@ -35,7 +35,9 @@ window.Orbita = window.Orbita || {};
     mover: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>',
     musica: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
     play: '<path d="M7 4.5v15l12-7.5z"/>',
-    pausa: '<path d="M8 5v14M16 5v14"/>'
+    pausa: '<path d="M8 5v14M16 5v14"/>',
+    sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/>',
+    pantalla: '<path d="M5 4.5h14a1.5 1.5 0 0 1 1.5 1.5v12a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 18V6A1.5 1.5 0 0 1 5 4.5z"/><path d="M10 9.2v5.6l4.8-2.8z"/>'
   };
 
   Orbita.icono = function (nombre, tam) {
