@@ -34,7 +34,8 @@ window.Orbita = window.Orbita || {};
     sale: '<path d="M12 20V6"/><path d="m6 12 6-6 6 6"/>',
     mover: '<path d="M4 8h14l-3-3M20 16H6l3 3"/>',
     musica: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
-    play: '<path d="M7 4.5v15l12-7.5z"/>'
+    play: '<path d="M7 4.5v15l12-7.5z"/>',
+    pausa: '<path d="M8 5v14M16 5v14"/>'
   };
 
   Orbita.icono = function (nombre, tam) {

@@ -176,7 +176,7 @@ Orbita.spotify = {
   resumen(periodo) {
     const hoy = Orbita.almacen.fecha();
     const claves = periodo === 'ano'
-      ? Array.from({ length: 12 }, (_, i) => `musica-mes:${hoy.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`)
+      ? Array.from({ length: 12 }, (_, i) => `musica-mes:${Orbita.wrapped ? Orbita.wrapped.ano() : hoy.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`)
       : ['musica-mes:' + hoy.slice(0, 7)];
     const total = { minutos: 0, veces: 0, artistas: {}, canciones: {}, porMes: [] };
     claves.forEach((k) => {

@@ -52,7 +52,7 @@ Orbita.secciones = Orbita.secciones || {};
   function enPeriodo(fecha, periodo) {
     if (!fecha) return false;
     const hoy = A.fecha();
-    return periodo === 'ano' ? fecha.slice(0, 4) === hoy.slice(0, 4) : fecha.slice(0, 7) === hoy.slice(0, 7);
+    return periodo === 'ano' ? fecha.slice(0, 4) === String(Orbita.wrapped.ano()) : fecha.slice(0, 7) === hoy.slice(0, 7);
   }
 
   function resumen(tabId, periodo) {
@@ -84,12 +84,27 @@ Orbita.secciones = Orbita.secciones || {};
       <div class="ent-tabs" role="tablist" aria-label="Tipo de entretenimiento">
         ${Object.entries(TABS).map(([id, x]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === estado.tab}" style="--c: ${x.color}">${x.nombre}</button>`).join('')}
       </div>
+      ${Orbita.wrapped.temporada() ? `<button class="ent-ano" type="button" id="ent-general">
+          <small>WRAPPED GENERAL · YA ESTÁ LISTO</small>
+          <strong>Tu ${Orbita.wrapped.ano()} en Órbita</strong>
+          <span>Música, películas, series y libros en un solo Wrapped</span>
+        </button>` : ''}
       ${estado.tab === 'musica' ? musica() : contenido(estado.tab, t)}`;
   }
 
   /* ---------- Música (Spotify) ---------- */
 
   const RANGOS = [['short_term', '4 semanas'], ['medium_term', '6 meses'], ['long_term', 'Todo']];
+
+  // En temporada (15 dic – 31 ene): botón del Wrapped del año de cada pestaña
+  function botonAno(tabId) {
+    if (!Orbita.wrapped.temporada()) return '';
+    const t = TABS[tabId];
+    return `<button class="ent-wrapped ent-wrapped--ano" type="button" id="ent-wrapped-ano" style="--c: ${t.color}">
+        <span><small>YA SALIÓ · TU WRAPPED DEL AÑO</small><strong>Tu ${Orbita.wrapped.ano()} en ${tabId === 'musica' ? 'música' : t.varias}</strong></span>
+        <span class="ent-wrapped__ver">Ver</span>
+      </button>`;
+  }
 
   function musica() {
     const S = Orbita.spotify;
@@ -117,9 +132,10 @@ Orbita.secciones = Orbita.secciones || {};
     };
     return `
       <button class="ent-wrapped" type="button" id="ent-wrapped" style="--c: var(--musica)">
-        <span><small>TU WRAPPED</small><strong>${nombreMes.charAt(0).toUpperCase() + nombreMes.slice(1)} en música</strong></span>
+        <span><small>TU WRAPPED DEL MES</small><strong>${nombreMes.charAt(0).toUpperCase() + nombreMes.slice(1)} en música</strong></span>
         <span class="ent-wrapped__ver">Ver</span>
       </button>
+      ${botonAno('musica')}
       <div class="ent-cifras">
         <div class="ent-cifra"><small>MINUTOS EN EL MES</small><strong style="color: var(--musica-tinta)">${mes.minutos.toLocaleString('es-CO')}</strong><span>${mes.veces} canción(es) contadas</span></div>
         <div class="ent-cifra"><small>TU ARTISTA DEL MES</small><strong class="mus-artista">${mes.artistasTop[0] ? esc(mes.artistasTop[0][0]) : '–'}</strong><span>${mes.artistasTop[0] ? `${mes.artistasTop[0][1]} veces` : 'Escucha y vuelve'}</span></div>
@@ -148,22 +164,6 @@ Orbita.secciones = Orbita.secciones || {};
       <p class="nota ent-fuente">Datos de música: Spotify. El Wrapped cuenta lo que escuchas desde que conectaste Spotify; abre Órbita seguido para que no se pierda nada (Spotify solo guarda tus últimas 50 canciones).</p>`;
   }
 
-  function tarjetasMusica(periodo) {
-    const S = Orbita.spotify;
-    const r = S.resumen(periodo);
-    const cuando = periodo === 'ano' ? `en ${new Date().getFullYear()}` : `en ${MESES[new Date().getMonth()]}`;
-    if (!r.veces) return [{ arriba: `Tu música ${cuando}`, grande: '0', texto: 'Todavía no hay canciones contadas. Escucha en Spotify, abre Órbita y aquí sale tu Wrapped.' }];
-    const s = [{ arriba: `Escuchaste ${cuando}`, grande: r.minutos.toLocaleString('es-CO'), texto: `minutos · ${r.veces} canciones` }];
-    if (r.artistasTop[0]) s.push({ arriba: 'Tu artista #1', grande: '#1', texto: `${r.artistasTop[0][0]} · ${r.artistasTop[0][1]} veces` });
-    if (r.artistasTop.length > 1) s.push({ arriba: 'Tus artistas top', grande: String(Math.min(5, r.artistasTop.length)), texto: r.artistasTop.slice(0, 5).map((a, i) => `${i + 1}. ${a[0]}`).join('   ') });
-    if (r.cancionesTop[0]) s.push({ arriba: 'Tu canción #1', grande: '#1', texto: `${r.cancionesTop[0][0]} · ${r.cancionesTop[0][1]} veces` });
-    if (r.cancionesTop.length > 1) s.push({ arriba: 'Tus canciones top', grande: String(Math.min(5, r.cancionesTop.length)), texto: r.cancionesTop.slice(0, 5).map((a, i) => `${i + 1}. ${a[0]}`).join('   ') });
-    if (periodo === 'ano') {
-      const top = r.porMes.indexOf(Math.max(...r.porMes));
-      if (r.porMes[top]) s.push({ arriba: 'Tu mes con más música', grande: MESES[top].charAt(0).toUpperCase() + MESES[top].slice(1, 3), texto: `${MESES[top]} · ${r.porMes[top].toLocaleString('es-CO')} minutos`, barras: r.porMes });
-    }
-    return s;
-  }
 
   function contenido(tabId, t) {
     const lista = todos(t.tipo);
@@ -185,9 +185,10 @@ Orbita.secciones = Orbita.secciones || {};
     tile2 = ['TU PROMEDIO', base.promedio ? base.promedio.toFixed(1).replace('.', ',') : '–', base.promedio ? estrellas(Math.round(base.promedio)) : 'Califica con estrellas'];
     return `
       <button class="ent-wrapped" type="button" id="ent-wrapped" style="--c: ${t.color}">
-        <span><small>TU WRAPPED</small><strong>${tabId === 'libros' ? 'Tu año leyendo' : `${nombreMes.charAt(0).toUpperCase() + nombreMes.slice(1)} en ${t.varias}`}</strong></span>
+        <span><small>TU WRAPPED DEL MES</small><strong>${nombreMes.charAt(0).toUpperCase() + nombreMes.slice(1)} en ${t.varias}</strong></span>
         <span class="ent-wrapped__ver">Ver</span>
       </button>
+      ${botonAno(tabId)}
       <div class="ent-cifras">
         <div class="ent-cifra"><small>${tile1[0]}</small><strong style="color: ${t.tinta}">${tile1[1]}</strong><span>${tile1[2]}</span></div>
         <div class="ent-cifra"><small>${tile2[0]}</small><strong>${tile2[1]}</strong><span>${tile2[2]}</span></div>
@@ -234,7 +235,11 @@ Orbita.secciones = Orbita.secciones || {};
     const agregar = zona.querySelector('#ent-agregar');
     if (agregar) agregar.addEventListener('click', () => buscar(estado.tab));
     const w = zona.querySelector('#ent-wrapped');
-    if (w) w.addEventListener('click', () => wrapped(estado.tab, estado.tab === 'libros' ? 'ano' : 'mes'));
+    if (w) w.addEventListener('click', () => wrapped(estado.tab, 'mes'));
+    const wa = zona.querySelector('#ent-wrapped-ano');
+    if (wa) wa.addEventListener('click', () => wrapped(estado.tab, 'ano'));
+    const wg = zona.querySelector('#ent-general');
+    if (wg) wg.addEventListener('click', () => wrapped('general'));
     const mc = zona.querySelector('#mus-conectar');
     if (mc) mc.addEventListener('click', () => { mc.disabled = true; Orbita.spotify.conectar(); });
     const ma = zona.querySelector('#mus-actualizar');
@@ -574,66 +579,133 @@ Orbita.secciones = Orbita.secciones || {};
     });
   }
 
-  /* ---------- Wrapped: tarjetas a pantalla completa que pasas tocando ---------- */
+  /* ---------- Wrapped: historias a pantalla completa (motor en js/wrapped.js) ---------- */
 
-  function tarjetasWrapped(tabId, periodo) {
+  const COLORES = {
+    musica: ['#F59ECF', '#B79CFF', '#FFB8DD'], peliculas: ['#FF9A7A', '#F7C95C', '#FFB59E'],
+    series: ['#67D7F0', '#8FB3FF', '#9CE6F5'], libros: ['#C6E77A', '#7FE3C4', '#E2F2A6'], general: ['#9D8CFA', '#F59ECF', '#67D7F0', '#C6E77A', '#FF9A7A']
+  };
+  // Pone colores alternados a las tarjetas
+  const pintarColores = (lista, clave) => lista.map((t, k) => {
+    const c = COLORES[clave];
+    return Object.assign({ c: c[k % c.length], c2: c[(k + 1) % c.length] }, t);
+  });
+  const Mayus = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  const CORTOS = MESES.map((m) => Mayus(m.slice(0, 3)));
+  const nombrePeriodo = (periodo) => periodo === 'ano' ? `Tu ${Orbita.wrapped.ano()}` : Mayus(MESES[new Date().getMonth()]);
+  const horas = (min) => min >= 60 ? `${Math.round(min / 60).toLocaleString('es-CO')} horas` : `${min} minutos`;
+
+  function porMes(hechos) {
+    const v = Array(12).fill(0);
+    hechos.forEach((x) => { if (x.fecha) v[Number(x.fecha.slice(5, 7)) - 1] += 1; });
+    return v;
+  }
+
+  function tarjetasEnt(tabId, periodo) {
     const t = TABS[tabId];
     const r = resumen(tabId, periodo);
-    const cuando = periodo === 'ano' ? `en ${new Date().getFullYear()}` : `en ${MESES[new Date().getMonth()]}`;
-    if (!r.hechos.length) return [{ arriba: `Tus ${t.varias} ${cuando}`, grande: '0', texto: `Todavía no hay ${t.varias} ${t.hecho === 'visto' ? 'vistas' : 'terminad' + (t.una.endsWith('a') ? 'as' : 'os')} ${cuando}. Anótalas y aquí sale tu Wrapped.` }];
+    const cuando = periodo === 'ano' ? `en ${Orbita.wrapped.ano()}` : `en ${MESES[new Date().getMonth()]}`;
+    const verbo = { peliculas: 'Viste', series: 'Terminaste', libros: 'Leíste' }[tabId];
+    if (!r.hechos.length) return [{ tipo: 'intro', chico: 'TU WRAPPED', titulo: `${nombrePeriodo(periodo)} en ${t.varias}`, sub: `Todavía no hay ${t.varias} ${t.hecho === 'visto' ? 'vistas' : 'terminad' + (t.una.endsWith('a') ? 'as' : 'os')} ${cuando}. Anótalas y aquí sale tu Wrapped.` }];
+    const conImg = (lista) => lista.map((x) => ({ img: x.portada, titulo: x.titulo }));
+    const ordenados = r.hechos.slice().sort((a, b) => (b.estrellas || 0) - (a.estrellas || 0) || (b.fecha || '').localeCompare(a.fecha || ''));
+    const s = [{ tipo: 'intro', chico: 'TU WRAPPED', titulo: `${nombrePeriodo(periodo)} en ${t.varias}`, sub: 'Toca para empezar', imgs: conImg(ordenados) }];
+    const extra = tabId === 'peliculas' && r.minutos ? `${horas(r.minutos)} frente a la pantalla` : tabId === 'libros' && r.paginas ? `${r.paginas.toLocaleString('es-CO')} páginas` : '';
+    s.push({ tipo: 'collage', arriba: `${verbo} ${cuando}`, valor: r.hechos.length, texto: `${r.hechos.length === 1 ? t.una : t.varias}${extra ? ` · ${extra}` : ''}`, imgs: conImg(ordenados) });
+    if (tabId === 'libros' && r.paginas) s.push({ tipo: 'numero', arriba: 'Pasaste', valor: r.paginas, unidad: 'páginas', texto: `Eso es como ${Math.max(1, Math.round(r.paginas / 300))} libro(s) gordo(s)` });
+    if (tabId === 'peliculas' && r.minutos) s.push({ tipo: 'numero', arriba: 'Estuviste frente a la pantalla', valor: r.minutos, unidad: 'minutos', texto: `${horas(r.minutos)} de cine` });
+    if (tabId === 'libros' && r.autor) s.push({ tipo: 'intro', chico: 'Tu autor favorito', titulo: r.autor, sub: `${r.hechos.filter((x) => x.autor === r.autor).length} libro(s) suyos` });
+    else if (r.genero) s.push({ tipo: 'intro', chico: 'Tu género favorito', titulo: r.genero, sub: `${r.hechos.filter((x) => (x.generos || []).includes(r.genero)).length} de tus ${t.varias}` });
+    if (r.mejor) s.push({ tipo: 'mejor', arriba: `Tu mejor calificad${t.una.endsWith('a') ? 'a' : 'o'}`, img: r.mejor.portada, nombre: r.mejor.titulo, estrellas: r.mejor.estrellas, texto: r.mejor.nota || '' });
+    const top = ordenados.filter((x) => x.estrellas);
+    if (top.length >= 3) s.push({ tipo: 'podio', arriba: `Tu top ${cuando}`, items: top.slice(0, 5).map((x) => ({ nombre: x.titulo, img: x.portada, sub: '★'.repeat(x.estrellas) })) });
+    if (periodo === 'ano') {
+      const v = porMes(r.hechos); const k = v.indexOf(Math.max(...v));
+      s.push({ tipo: 'barras', arriba: `Tu mes con más ${t.varias}`, titulo: Mayus(MESES[k]), texto: `${v[k]} ${v[k] === 1 ? t.una : t.varias}`, valores: v, etiquetas: CORTOS.map((m) => m.charAt(0)), destacado: k });
+    }
+    const filas = [[t.varias, String(r.hechos.length)]];
+    if (r.promedio) filas.push(['Promedio', `${r.promedio.toFixed(1).replace('.', ',')} de 5`]);
+    if (r.mejor) filas.push(['La mejor', r.mejor.titulo]);
+    if (tabId === 'libros' ? r.autor : r.genero) filas.push([tabId === 'libros' ? 'Autor' : 'Género', tabId === 'libros' ? r.autor : r.genero]);
+    if (extra) filas.push([tabId === 'libros' ? 'Páginas' : 'Tiempo', extra.split(' frente')[0]]);
+    if (r.gustaron) filas.push(['Te encantaron', String(r.gustaron)]);
+    s.push({ tipo: 'resumen', arriba: 'Tu resumen', titulo: `${nombrePeriodo(periodo)} en ${t.varias}`, imgs: conImg(ordenados), filas, pie: periodo === 'ano' ? String(Orbita.wrapped.ano()) : `${MESES[new Date().getMonth()]} ${new Date().getFullYear()}` });
+    return pintarColores(s, tabId);
+  }
+
+  // Foto de un artista o portada de una canción, buscando en lo que trajo Spotify
+  function fotoMusica(nombre, tipo) {
+    const c = Orbita.spotify.cache();
+    const listas = tipo === 'artista'
+      ? ['artistas_short_term', 'artistas_medium_term', 'artistas_long_term'].map((k) => c[k] || [])
+      : ['canciones_short_term', 'canciones_medium_term', 'canciones_long_term', 'recientes'].map((k) => c[k] || []);
+    for (const l of listas) {
+      const x = l.find((y) => tipo === 'artista' ? y.nombre === nombre : `${y.nombre} · ${(y.artista || '').split(', ')[0]}` === nombre);
+      if (x) return x.foto || x.portada;
+    }
+    return '';
+  }
+
+  function tarjetasMus(periodo) {
+    const S = Orbita.spotify;
+    const r = S.resumen(periodo);
+    const cuando = periodo === 'ano' ? `en ${Orbita.wrapped.ano()}` : `en ${MESES[new Date().getMonth()]}`;
+    if (!r.veces) return pintarColores([{ tipo: 'intro', chico: 'TU WRAPPED', titulo: `${nombrePeriodo(periodo)} en música`, sub: 'Todavía no hay canciones contadas. Escucha en Spotify, abre Órbita y aquí sale tu Wrapped.' }], 'musica');
+    const artistas = r.artistasTop.map(([nombre, veces]) => ({ nombre, sub: `${veces} veces`, img: fotoMusica(nombre, 'artista') }));
+    const canciones = r.cancionesTop.map(([nombre, veces]) => ({ nombre: nombre.split(' · ')[0], sub: `${nombre.split(' · ')[1] || ''} · ${veces} veces`, img: fotoMusica(nombre, 'cancion') }));
+    const s = [{ tipo: 'intro', chico: 'TU WRAPPED', titulo: `${nombrePeriodo(periodo)} en música`, sub: 'Sube el volumen', imgs: artistas.concat(canciones).filter((x) => x.img).map((x) => ({ img: x.img, titulo: x.nombre })) }];
+    s.push({ tipo: 'numero', arriba: `Escuchaste ${cuando}`, valor: r.minutos, unidad: 'minutos de música', texto: `${r.veces.toLocaleString('es-CO')} canciones · ${horas(r.minutos)}` });
+    if (artistas[0]) s.push({ tipo: 'vinilo', arriba: 'Tu artista #1', img: artistas[0].img, nombre: artistas[0].nombre, texto: `Lo pusiste ${artistas[0].sub}` });
+    if (artistas.length >= 3) s.push({ tipo: 'podio', arriba: 'Tus artistas top', items: artistas.slice(0, 5) });
+    if (canciones[0]) s.push({ tipo: 'mejor', arriba: 'Tu canción #1', img: canciones[0].img, nombre: canciones[0].nombre, texto: canciones[0].sub });
+    if (canciones.length >= 3) s.push({ tipo: 'podio', arriba: 'Tus canciones top', items: canciones.slice(0, 5) });
+    if (periodo === 'ano') {
+      const k = r.porMes.indexOf(Math.max(...r.porMes));
+      if (r.porMes[k]) s.push({ tipo: 'barras', arriba: 'Tu mes con más música', titulo: Mayus(MESES[k]), texto: `${r.porMes[k].toLocaleString('es-CO')} minutos`, valores: r.porMes, etiquetas: CORTOS.map((m) => m.charAt(0)), destacado: k });
+    }
+    const filas = [['Minutos', r.minutos.toLocaleString('es-CO')], ['Canciones', r.veces.toLocaleString('es-CO')]];
+    if (artistas[0]) filas.push(['Artista #1', artistas[0].nombre]);
+    if (canciones[0]) filas.push(['Canción #1', canciones[0].nombre]);
+    if (artistas[1]) filas.push(['Top 2 y 3', artistas.slice(1, 3).map((a) => a.nombre).join(', ')]);
+    s.push({ tipo: 'resumen', arriba: 'Tu resumen', titulo: `${nombrePeriodo(periodo)} en música`, imgs: artistas.filter((x) => x.img).slice(0, 4).map((x) => ({ img: x.img, titulo: x.nombre })), filas, pie: periodo === 'ano' ? String(Orbita.wrapped.ano()) : `${MESES[new Date().getMonth()]} ${new Date().getFullYear()}` });
+    return pintarColores(s, 'musica');
+  }
+
+  // Wrapped general del año: todo Entretenimiento junto
+  function tarjetasGeneral() {
+    const a = Orbita.wrapped.ano();
     const s = [];
-    if (tabId === 'libros') s.push({ arriba: `Leíste ${cuando}`, grande: String(r.hechos.length), texto: `${r.hechos.length === 1 ? 'libro' : 'libros'}${r.paginas ? `, ${r.paginas.toLocaleString('es-CO')} páginas` : ''}` });
-    else if (tabId === 'series') s.push({ arriba: `Terminaste ${cuando}`, grande: String(r.hechos.length), texto: r.hechos.length === 1 ? 'serie completa' : 'series completas' });
-    else s.push({ arriba: `Viste ${cuando}`, grande: String(r.hechos.length), texto: `${r.hechos.length === 1 ? 'película' : 'películas'}${r.minutos ? `, ${A.minutos(r.minutos)} en total` : ''}` });
-    if (tabId === 'libros' && r.autor) s.push({ arriba: 'Tu autor favorito', grande: '#1', texto: r.autor });
-    else if (r.genero) s.push({ arriba: 'Tu género favorito', grande: '#1', texto: r.genero });
-    if (r.mejor) s.push({ arriba: `Tu mejor calificad${t.una.endsWith('a') ? 'a' : 'o'}`, grande: `${r.mejor.estrellas}`, texto: r.mejor.titulo, estrellas: r.mejor.estrellas, portada: r.mejor });
-    if (r.promedio) s.push({ arriba: 'Tu promedio', grande: r.promedio.toFixed(1).replace('.', ','), texto: `de 5 estrellas · ${r.gustaron} te gustaron mucho${periodo === 'ano' && r.mesTop ? ` · tu mes top: ${r.mesTop}` : ''}`, estrellas: Math.round(r.promedio) });
-    return s;
+    const peli = resumen('peliculas', 'ano'), ser = resumen('series', 'ano'), lib = resumen('libros', 'ano');
+    const mus = Orbita.spotify ? Orbita.spotify.resumen('ano') : { veces: 0, minutos: 0, artistasTop: [] };
+    const todos = peli.hechos.concat(ser.hechos, lib.hechos);
+    s.push({ tipo: 'intro', chico: 'TU WRAPPED GENERAL', titulo: `Tu ${a} en Órbita`, sub: 'Música, películas, series y libros', imgs: todos.filter((x) => x.portada).map((x) => ({ img: x.portada, titulo: x.titulo })) });
+    if (mus.veces) {
+      s.push({ tipo: 'numero', arriba: 'Le diste play a', valor: mus.minutos, unidad: 'minutos de música', texto: horas(mus.minutos) });
+      if (mus.artistasTop[0]) s.push({ tipo: 'vinilo', arriba: 'El artista de tu año', img: fotoMusica(mus.artistasTop[0][0], 'artista'), nombre: mus.artistasTop[0][0], texto: `${mus.artistasTop[0][1]} veces` });
+    }
+    if (peli.hechos.length) s.push({ tipo: 'collage', arriba: 'Viste', valor: peli.hechos.length, texto: `película(s)${peli.minutos ? ` · ${horas(peli.minutos)}` : ''}`, imgs: peli.hechos.map((x) => ({ img: x.portada, titulo: x.titulo })) });
+    if (ser.hechos.length) s.push({ tipo: 'collage', arriba: 'Terminaste', valor: ser.hechos.length, texto: 'serie(s) completas', imgs: ser.hechos.map((x) => ({ img: x.portada, titulo: x.titulo })) });
+    if (lib.hechos.length) s.push({ tipo: 'collage', arriba: 'Leíste', valor: lib.hechos.length, texto: `libro(s)${lib.paginas ? ` · ${lib.paginas.toLocaleString('es-CO')} páginas` : ''}`, imgs: lib.hechos.map((x) => ({ img: x.portada, titulo: x.titulo })) });
+    const mejor = todos.filter((x) => x.estrellas).sort((x, y) => y.estrellas - x.estrellas || (y.fecha || '').localeCompare(x.fecha || ''))[0];
+    if (mejor) s.push({ tipo: 'mejor', arriba: 'Lo mejor de tu año', img: mejor.portada, nombre: mejor.titulo, estrellas: mejor.estrellas, texto: TABS[tabDe(mejor.tipo)].una });
+    const v = porMes(todos); if (mus.porMes) mus.porMes.forEach((m, i) => { v[i] += m ? 1 : 0; });
+    const filas = [];
+    if (mus.veces) filas.push(['Música', `${mus.minutos.toLocaleString('es-CO')} min`]);
+    if (mus.artistasTop[0]) filas.push(['Artista #1', mus.artistasTop[0][0]]);
+    filas.push(['Películas', String(peli.hechos.length)], ['Series', String(ser.hechos.length)], ['Libros', String(lib.hechos.length)]);
+    if (mejor) filas.push(['Lo mejor', mejor.titulo]);
+    if (s.length === 1) s[0].sub = 'Todavía no hay nada este año. Anota lo que ves, lees y escuchas.';
+    else s.push({ tipo: 'resumen', arriba: 'Tu año completo', titulo: `Tu ${a} en Órbita`, imgs: todos.filter((x) => x.portada).slice(0, 4).map((x) => ({ img: x.portada, titulo: x.titulo })), filas, pie: String(a) });
+    return pintarColores(s, 'general');
   }
 
   function wrapped(tabId, periodo) {
+    if (tabId === 'general') return Orbita.wrapped.abrir({ titulo: `TU ${Orbita.wrapped.ano()}`, tarjetas: tarjetasGeneral() });
     const t = TABS[tabId];
-    document.getElementById('ent-wrap')?.remove();
-    let i = 0;
-    const hacer = (p) => tabId === 'musica' ? tarjetasMusica(p) : tarjetasWrapped(tabId, p);
-    let tarjetas = hacer(periodo);
-    const capa = document.createElement('div');
-    capa.id = 'ent-wrap';
-    capa.className = 'ent-wrap';
-    capa.style.setProperty('--c', t.color);
-    capa.setAttribute('role', 'dialog');
-    capa.setAttribute('aria-modal', 'true');
-    capa.setAttribute('aria-label', `Wrapped de ${t.varias}`);
-    const pintarW = () => {
-      const c = tarjetas[i];
-      capa.innerHTML = `
-        <div class="ent-wrap__barras">${tarjetas.map((_, k) => `<span class="${k <= i ? 'on' : ''}"></span>`).join('')}</div>
-        <div class="ent-wrap__cabeza"><strong>TUS ${t.varias.toUpperCase()}</strong>
-          <button type="button" class="ent-wrap__cerrar" aria-label="Cerrar Wrapped">${Orbita.icono('x', 20)}</button></div>
-        <button type="button" class="ent-wrap__tarjeta" aria-label="Siguiente tarjeta">
-          <span class="ent-wrap__arriba">${esc(c.arriba)}</span>
-          ${c.portada ? portada(c.portada, 'ent-portada ent-portada--grande') : ''}
-          <span class="ent-wrap__grande">${esc(c.grande)}</span>
-          <span class="ent-wrap__texto">${esc(c.texto)}</span>
-          ${c.barras ? `<span class="mus-barras" aria-hidden="true">${c.barras.map((m) => `<i style="height: ${Math.max(4, Math.round(m / Math.max(...c.barras) * 100))}%"></i>`).join('')}</span>` : ''}
-          ${c.estrellas ? estrellas(c.estrellas, 26) : ''}
-        </button>
-        <span class="ent-wrap__pista">${tarjetas.length > 1 ? 'Toca para seguir' : ''}</span>
-        <div class="ent-wrap__periodo">
-          <button type="button" data-p="mes" aria-pressed="${periodo === 'mes'}">Mes</button>
-          <button type="button" data-p="ano" aria-pressed="${periodo === 'ano'}">Año</button>
-        </div>`;
-      capa.querySelector('.ent-wrap__cerrar').addEventListener('click', cerrar);
-      capa.querySelector('.ent-wrap__tarjeta').addEventListener('click', () => { i = (i + 1) % tarjetas.length; pintarW(); });
-      capa.querySelectorAll('[data-p]').forEach((b) => b.addEventListener('click', () => { periodo = b.dataset.p; tarjetas = hacer(periodo); i = 0; pintarW(); }));
-    };
-    const cerrar = () => { capa.remove(); document.removeEventListener('keydown', tecla); };
-    const tecla = (e) => { if (e.key === 'Escape') cerrar(); };
-    document.addEventListener('keydown', tecla);
-    document.body.appendChild(capa);
-    pintarW();
-    capa.querySelector('.ent-wrap__tarjeta').focus();
+    Orbita.wrapped.abrir({
+      titulo: `TU${periodo === 'ano' ? ` ${Orbita.wrapped.ano()} EN` : 'S'} ${tabId === 'musica' ? (periodo === 'ano' ? 'MÚSICA' : 'CANCIONES') : t.varias.toUpperCase()}`,
+      tarjetas: tabId === 'musica' ? tarjetasMus(periodo) : tarjetasEnt(tabId, periodo)
+    });
   }
 
   window.addEventListener('orbita:cambio', (e) => {
