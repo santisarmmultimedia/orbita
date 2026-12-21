@@ -669,7 +669,7 @@ Orbita.secciones = Orbita.secciones || {};
     const r = resumen(tabId, periodo);
     const cuando = periodo === 'ano' ? `en ${Orbita.wrapped.ano()}` : `en ${MESES[new Date().getMonth()]}`;
     const verbo = { peliculas: 'Viste', series: 'Terminaste', libros: 'Leíste' }[tabId];
-    if (!r.hechos.length) return [{ tipo: 'intro', chico: 'TU WRAPPED', titulo: `${nombrePeriodo(periodo)} en ${t.varias}`, sub: `Todavía no hay ${t.varias} ${t.hecho === 'visto' ? 'vistas' : 'terminad' + (t.una.endsWith('a') ? 'as' : 'os')} ${cuando}. Anótalas y aquí sale tu Wrapped.` }];
+    if (!r.hechos.length) return pintarColores([{ tipo: 'intro', chico: 'TU WRAPPED', titulo: `${nombrePeriodo(periodo)} en ${t.varias}`, sub: `Todavía no hay ${t.varias} ${{ peliculas: 'vistas', series: 'terminadas', libros: 'leídos' }[tabId]} ${cuando}. Anótalas y aquí sale tu Wrapped.` }], tabId);
     const conImg = (lista) => lista.map((x) => ({ img: x.portada, titulo: x.titulo }));
     const ordenados = r.hechos.slice().sort((a, b) => (b.estrellas || 0) - (a.estrellas || 0) || (b.fecha || '').localeCompare(a.fecha || ''));
     const s = [{ tipo: 'intro', chico: 'TU WRAPPED', titulo: `${nombrePeriodo(periodo)} en ${t.varias}`, sub: 'Toca para empezar', imgs: conImg(ordenados) }];
