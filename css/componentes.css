@@ -808,3 +808,13 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 .ent-wrap__periodo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ent-wrap__periodo button { min-height: 46px; border-radius: 999px; border: 2px solid #0A0C1B; background: transparent; color: #0A0C1B; font: inherit; font-weight: 800; cursor: pointer; }
 .ent-wrap__periodo button[aria-pressed="true"] { background: #0A0C1B; color: var(--c); }
+/* Entretenimiento: paso "¿En qué vas?" y botones rápidos */
+.ent-pasos { display: grid; gap: 10px; }
+.ent-paso { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 14px 16px; border-radius: 20px; border: 1px solid var(--borde); background: var(--superficie); color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+.ent-paso strong { display: block; font-size: 1.0625rem; }
+.ent-paso small { color: var(--texto-suave); font-size: 0.8125rem; }
+.ent-paso__icono { flex: none; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--c); color: #0A0C1B; }
+.ent-item { display: flex; align-items: center; gap: 8px; }
+.ent-item .ent-fila { flex: 1; min-width: 0; }
+.ent-rapido { flex: none; }
+.formulario [data-sec][hidden] { display: none; }

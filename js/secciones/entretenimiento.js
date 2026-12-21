@@ -16,13 +16,20 @@ Orbita.secciones = Orbita.secciones || {};
   const TABS = {
     musica:    { nombre: 'Música',    color: 'var(--musica)',    tinta: 'var(--musica-tinta)' },
     peliculas: { nombre: 'Películas', color: 'var(--peliculas)', tinta: 'var(--peliculas-tinta)', tipo: 'pelicula', una: 'película', varias: 'películas',
-      estados: [['visto', 'Ya la vi'], ['porVer', 'Por ver']], hecho: 'visto' },
+      estados: [['visto', 'Ya la vi'], ['porVer', 'Por ver']], hecho: 'visto', curso: null, espera: 'porVer' },
     series:    { nombre: 'Series',    color: 'var(--series)',    tinta: 'var(--series-tinta)', tipo: 'serie', una: 'serie', varias: 'series',
-      estados: [['viendo', 'Viendo'], ['terminada', 'Terminada'], ['pendiente', 'Pendiente']], hecho: 'terminada' },
+      estados: [['viendo', 'Viendo'], ['terminada', 'Terminada'], ['pendiente', 'Pendiente']], hecho: 'terminada', curso: 'viendo', espera: 'pendiente' },
     libros:    { nombre: 'Libros',    color: 'var(--libros)',    tinta: 'var(--libros-tinta)', tipo: 'libro', una: 'libro', varias: 'libros',
-      estados: [['leyendo', 'Leyendo'], ['terminado', 'Terminado'], ['quiero', 'Quiero leer']], hecho: 'terminado' }
+      estados: [['leyendo', 'Leyendo'], ['terminado', 'Terminado'], ['quiero', 'Quiero leer']], hecho: 'terminado', curso: 'leyendo', espera: 'quiero' }
   };
   const estado = { tab: Orbita.datos.leer('ent-tab', 'peliculas') };
+  // Ícono y ayuda de cada tarjeta del paso "¿En qué vas?"
+  const TARJETA = {
+    visto: ['check', 'Puntúala'], terminada: ['check', 'Puntúala'], terminado: ['check', 'Puntúalo'],
+    viendo: ['ojo', 'Anota en qué capítulo vas'], leyendo: ['libro', 'Anota en qué página vas'],
+    porVer: ['reloj', 'Se guarda en tu lista'], pendiente: ['reloj', 'Se guarda en tu lista'], quiero: ['reloj', 'Se guarda en tu lista']
+  };
+  const tabDe = (tipo) => Object.keys(TABS).find((k) => TABS[k].tipo === tipo);
 
   const todos = (tipo) => A.todos('entretenimiento').filter((x) => x.tipo === tipo);
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -130,12 +137,14 @@ Orbita.secciones = Orbita.secciones || {};
     if (x.tipo === 'serie' && x.estado === 'viendo' && (x.temporada || x.capitulo)) sub = `T${x.temporada || 1} · Capítulo ${x.capitulo || 1}`;
     if (x.tipo === 'libro') sub = x.estado === 'leyendo' && x.paginas ? `Página ${x.paginaActual || 0} de ${x.paginas}` : (x.autor || sub);
     const avance = x.tipo === 'libro' && x.estado === 'leyendo' && x.paginas ? Math.round(Math.min(1, (x.paginaActual || 0) / x.paginas) * 100) : null;
-    return `<li><button type="button" class="ent-fila" data-item="${x.id}">
+    const t = TABS[tabDe(x.tipo)];
+    const rapido = x.estado === 'viendo' ? '+1 cap.' : x.estado === 'leyendo' ? 'Página' : x.estado === 'porVer' ? 'Ya la vi' : (x.estado === 'pendiente' || x.estado === 'quiero') ? 'Empecé' : '';
+    return `<li class="ent-item"><button type="button" class="ent-fila" data-item="${x.id}">
       ${portada(x)}
       <span class="ent-fila__texto"><strong>${esc(x.titulo)}</strong><small>${esc(String(sub))}</small>
         ${avance !== null ? `<span class="b__avance" aria-hidden="true"><span style="width: ${avance}%; background: var(--libros-tinta)"></span></span>` : ''}</span>
-      ${x.estrellas ? estrellas(x.estrellas, 12) : ''}
-    </button></li>`;
+      ${x.estrellas && x.estado === t.hecho ? estrellas(x.estrellas, 12) : ''}
+    </button>${rapido ? `<button type="button" class="boton boton--pastilla ent-rapido" data-rapido="${x.id}" aria-label="${rapido}: ${esc(x.titulo)}">${rapido}</button>` : ''}</li>`;
   }
 
   function pintar() {
@@ -156,6 +165,7 @@ Orbita.secciones = Orbita.secciones || {};
     const w = zona.querySelector('#ent-wrapped');
     if (w) w.addEventListener('click', () => wrapped(estado.tab, estado.tab === 'libros' ? 'ano' : 'mes'));
     zona.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => detalle(b.dataset.item)));
+    zona.querySelectorAll('[data-rapido]').forEach((b) => b.addEventListener('click', () => rapido(b.dataset.rapido)));
     zona.querySelectorAll('[data-ver-todo]').forEach((b) => b.addEventListener('click', () => verTodo(estado.tab, b.dataset.verTodo)));
   }
 
@@ -229,21 +239,86 @@ Orbita.secciones = Orbita.secciones || {};
           caja.innerHTML = resultados.map((x, i) => `<li><button type="button" class="ent-fila" data-r="${i}">${portada(x)}
             <span class="ent-fila__texto"><strong>${esc(x.titulo)}</strong><small>${esc([x.autor, x.anio].filter(Boolean).join(' · '))}</small></span></button></li>`).join('');
           caja.querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', async () => {
+            const r = resultados[Number(b.dataset.r)];
+            const ya = todos(t.tipo).find((x) => (x.fuenteId && x.fuenteId === r.fuenteId) || x.titulo.toLowerCase() === r.titulo.toLowerCase());
+            if (ya) {
+              const donde = (t.estados.find(([id]) => id === ya.estado) || ['', ''])[1];
+              estadoTxt.innerHTML = `Ya la tienes en <strong>${esc(donde)}</strong>. <button type="button" class="boton boton--pastilla" id="ent-abrir-ya">Abrir</button>`;
+              hoja.querySelector('#ent-abrir-ya').addEventListener('click', () => detalle(ya.id));
+              return;
+            }
             b.disabled = true;
-            editar(tabId, await completar(tabId, resultados[Number(b.dataset.r)]));
+            enQueVas(tabId, await completar(tabId, r));
           }));
         } catch {
           estadoTxt.textContent = navigator.onLine ? 'No se pudo buscar ahora. Intenta de nuevo o agrégalo sin buscar.' : 'Sin internet. Puedes agregarlo sin buscar.';
         }
       });
-      hoja.querySelector('#ent-manual').addEventListener('click', () => editar(tabId, { titulo: form.q.value.trim() }));
+      hoja.querySelector('#ent-manual').addEventListener('click', () => {
+        const titulo = form.q.value.trim();
+        if (!titulo) { estadoTxt.textContent = 'Escribe el nombre arriba y vuelve a tocar "Agregar sin buscar".'; form.q.focus(); return; }
+        enQueVas(tabId, { titulo: titulo.slice(0, 120) });
+      });
     });
   }
 
-  // Ficha para guardar o cambiar: estado, estrellas, nota y progreso
-  function editar(tabId, base, existente) {
+  // Paso 2: tarjetas grandes "¿En qué vas?"
+  function enQueVas(tabId, base) {
+    const t = TABS[tabId];
+    const orden = [t.curso, t.hecho, t.espera].filter(Boolean);
+    Orbita.app.abrirHoja(esc(base.titulo), () => `
+      <div class="ent-ficha">${portada(base, 'ent-portada ent-portada--grande')}
+        <p class="nota" style="margin: 0">${esc([base.autor, base.anio, (base.generos || []).join(', ')].filter(Boolean).join(' · '))}</p></div>
+      <span class="etiqueta">¿En qué vas?</span>
+      <div class="ent-pasos">${orden.map((id) => {
+        const n = t.estados.find(([e]) => e === id)[1];
+        return `<button type="button" class="ent-paso" data-paso="${id}" style="--c: ${t.color}">
+          <span class="ent-paso__icono">${Orbita.icono(TARJETA[id][0], 22)}</span>
+          <span><strong>${n}</strong><small>${TARJETA[id][1]}</small></span></button>`;
+      }).join('')}</div>`,
+    (hoja) => hoja.querySelectorAll('[data-paso]').forEach((b) => b.addEventListener('click', () => {
+      const e = b.dataset.paso;
+      if (e === t.espera) { Orbita.app.cerrarHoja(); guardar(tabId, Object.assign({}, base, { estado: e })); return; }
+      editar(tabId, base, null, e);
+    })));
+  }
+
+  // Guarda algo nuevo con lo mínimo (para "Por ver", "Pendiente", "Quiero leer")
+  function guardar(tabId, x) {
+    const t = TABS[tabId];
+    A.agregar('entretenimiento', {
+      tipo: t.tipo, titulo: x.titulo, estado: x.estado, estrellas: 0, nota: '',
+      fuente: x.fuente || 'manual', fuenteId: x.fuenteId || null, portada: x.portada || '', anio: x.anio || '',
+      generos: x.generos || [], autor: x.autor || '', duracion: x.duracion || 0, temporadas: x.temporadas || 0,
+      paginas: x.paginas || 0, fecha: '', agregado: A.fecha()
+    });
+    Orbita.app.avisar(`${x.titulo} quedó en ${t.estados.find(([e]) => e === x.estado)[1]}`);
+  }
+
+  // Botones rápidos de la lista
+  function rapido(id) {
+    const x = A.todos('entretenimiento').find((i) => i.id === id);
+    if (!x) return;
+    const tabId = tabDe(x.tipo);
+    const t = TABS[tabId];
+    if (x.estado === 'viendo') {
+      const cap = (x.capitulo || 0) + 1;
+      A.actualizar('entretenimiento', id, { capitulo: cap, temporada: x.temporada || 1 });
+      Orbita.app.avisar(`${x.titulo}: T${x.temporada || 1} · Capítulo ${cap}`, { texto: '¿La terminaste?', alTocar: () => editar(tabId, {}, A.todos('entretenimiento').find((i) => i.id === id), 'terminada') });
+    } else if (x.estado === 'leyendo') {
+      editar(tabId, {}, x, 'leyendo');
+    } else if (x.estado === 'porVer') {
+      editar(tabId, {}, x, 'visto'); // directo a puntuar
+    } else {
+      editar(tabId, {}, x, t.curso); // Empecé
+    }
+  }
+
+  // Ficha: estado, y según el estado, estrellas (terminado) o progreso (viendo o leyendo)
+  function editar(tabId, base, existente, estadoInicial) {
     const t = TABS[tabId];
     const x = Object.assign({ estrellas: 0, estado: t.estados[0][0] }, base, existente || {});
+    if (estadoInicial) x.estado = estadoInicial;
     let nota = x.estrellas || 0;
     let elegido = x.estado;
     const textoNota = ['Sin calificar', 'No me gustó', 'Regular', 'Estuvo bien', 'Me gustó mucho', '¡Me encantó!'];
@@ -257,17 +332,17 @@ Orbita.secciones = Orbita.secciones || {};
           <div class="opciones" style="grid-template-columns: repeat(${t.estados.length}, minmax(0, 1fr))">
             ${t.estados.map(([id, n]) => `<button class="opcion" type="button" data-estado="${id}" aria-pressed="${id === elegido}" style="min-height: 44px">${n}</button>`).join('')}
           </div></fieldset>
-        <fieldset class="campo ent-calificar"><legend class="campo__texto">¿Cómo la calificas?</legend>
+        <fieldset class="campo ent-calificar" data-sec="puntuar"><legend class="campo__texto">¿Cómo ${t.una.endsWith('a') ? 'la' : 'lo'} calificas?</legend>
           <div class="ent-estrellas-botones">${[1, 2, 3, 4, 5].map((i) => `<button type="button" data-estrella="${i}" aria-label="${i} estrella${i > 1 ? 's' : ''}" aria-pressed="${i <= nota}">${Orbita.icono('estrella', 34)}</button>`).join('')}</div>
           <span class="nota" id="ent-nota-texto">${nota ? nota + ' de 5 · ' : ''}${textoNota[nota]}</span>
         </fieldset>
-        ${tabId === 'series' ? `<div class="horario__horas">
+        ${tabId === 'series' ? `<div class="horario__horas" data-sec="progreso">
           <label class="campo"><span class="campo__texto">Temporada</span><input class="entrada" name="temporada" inputmode="numeric" maxlength="3" value="${x.temporada || ''}" placeholder="1"></label>
           <label class="campo"><span class="campo__texto">Capítulo</span><input class="entrada" name="capitulo" inputmode="numeric" maxlength="4" value="${x.capitulo || ''}" placeholder="1"></label></div>` : ''}
-        ${tabId === 'libros' ? `<div class="horario__horas">
+        ${tabId === 'libros' ? `<div class="horario__horas" data-sec="progreso">
           <label class="campo"><span class="campo__texto">Voy en la página</span><input class="entrada" name="paginaActual" inputmode="numeric" maxlength="5" value="${x.paginaActual || ''}" placeholder="0"></label>
           <label class="campo"><span class="campo__texto">Páginas en total</span><input class="entrada" name="paginas" inputmode="numeric" maxlength="5" value="${x.paginas || ''}" placeholder="300"></label></div>` : ''}
-        <label class="campo"><span class="campo__texto">Nota (opcional)</span><input class="entrada" name="nota" maxlength="140" value="${esc(x.nota || '')}" placeholder="Lo que más te gustó…"></label>
+        <label class="campo" data-sec="puntuar"><span class="campo__texto">Nota (opcional)</span><input class="entrada" name="nota" maxlength="140" value="${esc(x.nota || '')}" placeholder="Lo que más te gustó…"></label>
         <p class="formulario__error" role="alert" hidden></p>
         <button class="boton boton--principal" type="submit">Guardar</button>
         ${existente ? '<button class="boton boton--peligro" type="button" data-quitar>Quitar</button>' : ''}
@@ -283,10 +358,17 @@ Orbita.secciones = Orbita.secciones || {};
         nota = nota === n ? 0 : n; // tocar la misma la quita
         pintarEstrellas();
       }));
+      // Solo se puntúa lo terminado; el progreso solo mientras lo ves o lees
+      const mostrar = () => {
+        form.querySelectorAll('[data-sec="puntuar"]').forEach((el) => { el.hidden = elegido !== t.hecho; });
+        form.querySelectorAll('[data-sec="progreso"]').forEach((el) => { el.hidden = elegido !== t.curso; });
+      };
       form.querySelectorAll('[data-estado]').forEach((b) => b.addEventListener('click', () => {
         elegido = b.dataset.estado;
         form.querySelectorAll('[data-estado]').forEach((o) => o.setAttribute('aria-pressed', o === b));
+        mostrar();
       }));
+      mostrar();
       const quitar = form.querySelector('[data-quitar]');
       if (quitar) quitar.addEventListener('click', () => {
         const antes = A.todos('entretenimiento');
@@ -301,7 +383,7 @@ Orbita.secciones = Orbita.secciones || {};
         if (!titulo) { error.textContent = 'Escribe el nombre.'; error.hidden = false; return; }
         const num = (k) => { const v = form[k] ? parseInt(form[k].value.replace(/\D/g, ''), 10) : NaN; return Number.isFinite(v) ? v : undefined; };
         const datos = {
-          tipo: t.tipo, titulo, estado: elegido, estrellas: nota, nota: form.nota.value.trim().slice(0, 140),
+          tipo: t.tipo, titulo, estado: elegido, estrellas: elegido === t.hecho ? nota : 0, nota: elegido === t.hecho ? form.nota.value.trim().slice(0, 140) : (x.nota || ''),
           fuente: x.fuente || 'manual', fuenteId: x.fuenteId || null, portada: x.portada || '', anio: x.anio || '',
           generos: x.generos || [], autor: x.autor || '', duracion: x.duracion || 0, temporadas: x.temporadas || 0,
           temporada: num('temporada'), capitulo: num('capitulo'),
@@ -322,8 +404,7 @@ Orbita.secciones = Orbita.secciones || {};
   function detalle(id) {
     const x = A.todos('entretenimiento').find((i) => i.id === id);
     if (!x) return;
-    const tabId = Object.keys(TABS).find((k) => TABS[k].tipo === x.tipo);
-    editar(tabId, {}, x);
+    editar(tabDe(x.tipo), {}, x);
   }
 
   // Lista completa de un grupo, ordenada por fecha o por estrellas
@@ -351,6 +432,7 @@ Orbita.secciones = Orbita.secciones || {};
         const l = base();
         caja.innerHTML = l.length ? l.map(fila).join('') : '<li class="nota">Nada con ese filtro.</li>';
         caja.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => detalle(b.dataset.item)));
+        caja.querySelectorAll('[data-rapido]').forEach((b) => b.addEventListener('click', () => rapido(b.dataset.rapido)));
       };
       hoja.querySelectorAll('[data-orden]').forEach((b) => b.addEventListener('click', () => {
         orden = b.dataset.orden;
