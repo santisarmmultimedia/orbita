@@ -188,7 +188,10 @@ Orbita.secciones = Orbita.secciones || {};
       // 1) Google Books (con la clave del proyecto)
       const google = async (extra) => {
         try {
-          const r = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=12&printType=books${extra}&key=${CLAVE_GOOGLE}`);
+          const url = `https://www.googleapis.com/books/v1/volumes?q=${q}&maxResults=12&printType=books${extra}`;
+          // Con la clave del proyecto; si Google la rechaza, se intenta sin clave
+          let r = await fetch(url + '&key=' + CLAVE_GOOGLE);
+          if (!r.ok) r = await fetch(url);
           if (!r.ok) return [];
           const d = await r.json();
           return (d.items || []).map((v) => {
@@ -204,18 +207,25 @@ Orbita.secciones = Orbita.secciones || {};
       // 2) Si Google no responde: Open Library, también en español primero
       const ol = async (extra) => {
         try {
-          const r = await fetch(`https://openlibrary.org/search.json?q=${q}${extra}&limit=12&fields=key,title,author_name,number_of_pages_median,cover_i,first_publish_year`);
+          // "editions" trae la edición que mejor coincide en español (título y portada en español)
+          const r = await fetch(`https://openlibrary.org/search.json?q=${q}${extra}&limit=12&fields=key,title,author_name,number_of_pages_median,cover_i,first_publish_year,editions,editions.key,editions.title,editions.language,editions.cover_i,editions.number_of_pages`);
           if (!r.ok) return [];
           const d = await r.json();
-          return (d.docs || []).map((b) => ({
-            fuente: 'ol', fuenteId: b.key, titulo: b.title || 'Sin título', autor: (b.author_name || [])[0] || '',
-            anio: b.first_publish_year ? String(b.first_publish_year) : '', paginas: b.number_of_pages_median || 0, generos: [],
-            portada: b.cover_i ? `https://covers.openlibrary.org/b/id/${b.cover_i}-M.jpg` : ''
-          }));
+          return (d.docs || []).map((b) => {
+            const ed = ((b.editions || {}).docs || [])[0] || {};
+            const enEspanol = (ed.language || []).includes('spa');
+            const titulo = enEspanol && ed.title ? ed.title : b.title;
+            const cover = (enEspanol && ed.cover_i) || b.cover_i;
+            return {
+              fuente: 'ol', fuenteId: b.key, titulo: titulo || 'Sin título', autor: (b.author_name || [])[0] || '',
+              anio: b.first_publish_year ? String(b.first_publish_year) : '', paginas: (enEspanol && ed.number_of_pages) || b.number_of_pages_median || 0, generos: [],
+              portada: cover ? `https://covers.openlibrary.org/b/id/${cover}-M.jpg` : '', idioma: enEspanol ? 'es' : ''
+            };
+          });
         } catch { return []; }
       };
       const [olEs, olTodo] = await Promise.all([ol('&language=spa&lang=es'), ol('&lang=es')]);
-      const deOl = unir(olEs, olTodo);
+      const deOl = unir(olEs, olTodo.filter((x) => x.idioma === 'es'), olTodo);
       if (!deOl.length && !navigator.onLine) throw new Error('libros');
       return deOl;
     }
