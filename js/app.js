@@ -323,8 +323,6 @@ Orbita.app = {
     const a = Orbita.ajustes;
     const v = a.valores;
     const temas = [['auto', 'Automático'], ['claro', 'Claro'], ['oscuro', 'Oscuro']];
-    const A = Orbita.almacen;
-    const movimientos = A.todos('ingresos').length + A.todos('gastos').length + A.todos('pagos').length + A.todos('metas').length;
     document.getElementById('contenido-ajustes').innerHTML = `
       <div class="ajustes">
         <section class="ajustes__apartado" aria-labelledby="ap-perfil">

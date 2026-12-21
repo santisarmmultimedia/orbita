@@ -21,6 +21,13 @@ window.Orbita = window.Orbita || {};
   }
   // Año que se resume (en enero, el anterior)
   function ano(d = new Date()) { return d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear(); }
+  // Mes que resume un Wrapped mensual: 'mes' (este) o 'pasado' (el anterior)
+  function mes(periodo, d = new Date()) {
+    const x = new Date(d.getFullYear(), d.getMonth() - (periodo === 'pasado' ? 1 : 0), 1);
+    return { ano: x.getFullYear(), mes: x.getMonth(), clave: `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}` };
+  }
+  // Los primeros 7 días del mes también se puede ver el Wrapped del mes anterior
+  function verPasado(d = new Date()) { return d.getDate() <= 7; }
 
   // Imagen segura o cuadro con la inicial
   function img(src, texto, clase) {
@@ -252,5 +259,5 @@ window.Orbita = window.Orbita || {};
     return { cerrar, ir: (k) => ir(k), pausar };
   }
 
-  Orbita.wrapped = { abrir, temporada, ano, guardarImagen };
+  Orbita.wrapped = { abrir, temporada, ano, mes, verPasado, guardarImagen };
 })();

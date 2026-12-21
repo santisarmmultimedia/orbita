@@ -59,7 +59,7 @@ Orbita.spotify = {
       this.guardarLlave(await r.json());
       await this.actualizar();
       setTimeout(() => Orbita.app.avisar('Spotify conectado'), 300);
-    } catch (e) {
+    } catch {
       setTimeout(() => Orbita.app.avisar('No se pudo conectar Spotify. Intenta de nuevo.'), 600);
     }
   },
@@ -78,15 +78,25 @@ Orbita.spotify = {
   },
 
   // La llave dura 1 hora; se renueva sola con la de renovar (no hay que volver a conectar)
-  async llave() {
+  // Si varias peticiones piden la llave a la vez, se renueva UNA sola vez y todas esperan esa
+  llave() {
     const s = Orbita.datos.leer('nube-spotify', null);
-    if (!s) return null;
-    if (s.vence > Date.now()) return s.acceso;
+    if (!s) return Promise.resolve(null);
+    if (s.vence > Date.now()) return Promise.resolve(s.acceso);
+    if (!this.renovando) this.renovando = this.renovar(s).finally(() => { this.renovando = null; });
+    return this.renovando;
+  },
+
+  async renovar(s) {
     const r = await fetch('https://accounts.spotify.com/api/token', {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: s.renovar, client_id: this.CLIENTE })
     });
-    if (!r.ok) { if (r.status === 400) this.desconectar(); return null; }
+    if (!r.ok) {
+      // Solo se desconecta si Spotify dice que la llave ya no sirve (no por fallas de internet)
+      if (r.status === 400) { const d = await r.json().catch(() => ({})); if (d.error === 'invalid_grant') this.desconectar(); }
+      return null;
+    }
     this.guardarLlave(await r.json());
     return Orbita.datos.leer('nube-spotify', null).acceso;
   },
@@ -177,7 +187,7 @@ Orbita.spotify = {
     const hoy = Orbita.almacen.fecha();
     const claves = periodo === 'ano'
       ? Array.from({ length: 12 }, (_, i) => `musica-mes:${Orbita.wrapped ? Orbita.wrapped.ano() : hoy.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`)
-      : ['musica-mes:' + hoy.slice(0, 7)];
+      : ['musica-mes:' + (Orbita.wrapped ? Orbita.wrapped.mes(periodo).clave : hoy.slice(0, 7))];
     const total = { minutos: 0, veces: 0, artistas: {}, canciones: {}, porMes: [] };
     claves.forEach((k) => {
       const m = Orbita.datos.leer(k, null);
