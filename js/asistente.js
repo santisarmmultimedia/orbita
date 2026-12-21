@@ -264,7 +264,7 @@ ${contexto()}`;
     if (m.rol === 'yo') return `<li class="asis-msg asis-msg--yo">${esc(m.texto)}</li>`;
     const tarjetas = (m.propuestas || []).map((p, j) => {
       const r = resumenPropuesta(p);
-      const hecho = p.estado === 'guardado' ? 'Guardado' : p.estado === 'no' ? 'Descartado' : '';
+      const hecho = { guardado: 'Guardado', no: 'Descartado', abierto: 'Abierto en el formulario' }[p.estado] || '';
       return `<div class="asis-prop ${hecho ? 'asis-prop--hecha' : ''}">
         <span class="etiqueta">${esc(r.titulo)}</span>
         ${r.lineas.filter(Boolean).map((l, k) => k === 0 ? `<strong>${esc(l)}</strong>` : `<span>${esc(l)}</span>`).join('')}
@@ -358,13 +358,13 @@ ${contexto()}`;
       if (!p || p.estado) return;
       if (que === 'no') { p.estado = 'no'; guardarChat(todo); pintar(zona); return; }
       if (que === 'editar') {
-        p.estado = 'guardado'; // si lo cierras sin guardar, igual queda marcado: puedes pedirlo de nuevo
+        p.estado = 'abierto'; // si lo cierras sin guardar, puedes pedírselo de nuevo
         guardarChat(todo);
         Orbita.formularios.abrir(p.tipo, null, null, { prefill: p.datos });
         return;
       }
       if (p.tipo === 'ingreso') {
-        p.estado = 'guardado'; guardarChat(todo);
+        p.estado = 'abierto'; guardarChat(todo);
         Orbita.finanzas.llegoDinero({ monto: p.datos.monto, de: p.datos.de });
         return;
       }

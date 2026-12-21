@@ -562,7 +562,9 @@ Orbita.app = {
     const datos = {};
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k.startsWith('orbita:')) datos[k] = localStorage.getItem(k);
+      // Las llaves privadas (Gemini, Spotify, Google Calendar) y el chat no van en la copia
+      const privada = /^orbita:nube-(gemini-llave|spotify|cal-token|asistente-chat)/.test(k);
+      if (k.startsWith('orbita:') && !privada) datos[k] = localStorage.getItem(k);
     }
     const copia = { app: 'orbita', version: 1, fecha: new Date().toISOString(), datos };
     const archivo = new Blob([JSON.stringify(copia)], { type: 'application/json' });
