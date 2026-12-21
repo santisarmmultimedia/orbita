@@ -818,3 +818,24 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 .ent-item .ent-fila { flex: 1; min-width: 0; }
 .ent-rapido { flex: none; }
 .formulario [data-sec][hidden] { display: none; }
+
+/* ---------- Música (Spotify) ---------- */
+.mus-conectar { display: grid; gap: .6rem; justify-items: start; }
+.mus-conectar__icono { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: var(--musica-relleno); color: var(--musica-tinta); }
+.mus-fila { text-decoration: none; color: inherit; }
+.mus-num { min-width: 1.2rem; font-weight: 700; color: var(--musica-tinta); text-align: center; }
+.mus-redonda { border-radius: 50%; }
+.mus-artista { font-size: 1.05rem !important; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; display: block; }
+.fin-tarjeta.mus-ahora { display: flex; flex-direction: row; align-items: center; gap: .75rem; border: 1px solid var(--musica-tinta); }
+.mus-ahora .ent-fila__texto { flex: 1; min-width: 0; }
+.mus-rangos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: .2rem 0 .4rem; }
+.mus-rangos button { min-height: 44px; border-radius: 999px; border: 1px solid var(--borde, #ffffff22); background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.mus-rangos button[aria-pressed="true"] { background: var(--musica); color: #0A0C1B; border-color: var(--musica); }
+.mus-sub { margin: .6rem 0 .2rem; }
+.mus-ondas { display: flex; align-items: end; gap: 3px; height: 18px; }
+.mus-ondas i { width: 3px; background: var(--musica-tinta); border-radius: 2px; animation: mus-onda .9s ease-in-out infinite; }
+.mus-ondas i:nth-child(2) { animation-delay: .2s; } .mus-ondas i:nth-child(3) { animation-delay: .4s; }
+@keyframes mus-onda { 0%, 100% { height: 30%; } 50% { height: 100%; } }
+@media (prefers-reduced-motion: reduce) { .mus-ondas i { animation: none; height: 60%; } }
+.mus-barras { display: flex; align-items: end; gap: 4px; height: 70px; width: min(260px, 80%); }
+.mus-barras i { flex: 1; background: currentColor; opacity: .85; border-radius: 3px 3px 0 0; }

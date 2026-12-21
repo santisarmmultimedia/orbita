@@ -661,7 +661,14 @@ Orbita.almacen = {
     if (grupo === 'finanzas') return this.CLAVES_FINANZAS.concat(['bolsillos-extra', 'reparto', 'colchon', 'resumen-visto', 'c:cuentas']);
     if (grupo === 'agenda') return ['c:clases', 'c:clasesArchivo', 'semestre', 'c:eventos', 'c:tareas', 'c:planes', 'c:sesiones', 'cronometro'];
     if (grupo === 'recuerdos') return ['c:recuerdos'];
-    if (grupo === 'entretenimiento') return ['c:entretenimiento'];
+    if (grupo === 'entretenimiento') {
+      const claves = ['c:entretenimiento', 'musica-ultimo']; // también el registro de música (Wrapped)
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k.startsWith('orbita:musica-mes:')) claves.push(k.slice('orbita:'.length));
+      }
+      return claves;
+    }
     if (grupo === 'midia') {
       const claves = ['avisados'];
       for (let i = 0; i < localStorage.length; i++) {

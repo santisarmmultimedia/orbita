@@ -1,7 +1,7 @@
 /* Órbita · secciones/entretenimiento.js
    Entretenimiento (antes Música): pestañas Música, Películas, Series y Libros.
    Cada una con estrellas de 1 a 5, sus listas y su Wrapped (por mes o por año).
-   Películas y series: datos de TMDB · Libros: Google Books. Música (Spotify) llega después. */
+   Películas y series: datos de TMDB · Libros: Google Books. Música: Spotify (js/spotify.js). */
 
 window.Orbita = window.Orbita || {};
 Orbita.secciones = Orbita.secciones || {};
@@ -15,7 +15,7 @@ Orbita.secciones = Orbita.secciones || {};
 
   // Pestañas: color y palabras de cada una
   const TABS = {
-    musica:    { nombre: 'Música',    color: 'var(--musica)',    tinta: 'var(--musica-tinta)' },
+    musica:    { nombre: 'Música',    color: 'var(--musica)',    tinta: 'var(--musica-tinta)', una: 'canción', varias: 'canciones' },
     peliculas: { nombre: 'Películas', color: 'var(--peliculas)', tinta: 'var(--peliculas-tinta)', tipo: 'pelicula', una: 'película', varias: 'películas',
       estados: [['visto', 'Ya la vi'], ['porVer', 'Por ver']], hecho: 'visto', curso: null, espera: 'porVer' },
     series:    { nombre: 'Series',    color: 'var(--series)',    tinta: 'var(--series-tinta)', tipo: 'serie', una: 'serie', varias: 'series',
@@ -87,12 +87,82 @@ Orbita.secciones = Orbita.secciones || {};
       ${estado.tab === 'musica' ? musica() : contenido(estado.tab, t)}`;
   }
 
+  /* ---------- Música (Spotify) ---------- */
+
+  const RANGOS = [['short_term', '4 semanas'], ['medium_term', '6 meses'], ['long_term', 'Todo']];
+
   function musica() {
-    return `<section class="ent-wrapped" style="--c: var(--musica)">
-        <span><small>PRONTO</small><strong>Tu música de Spotify</strong></span>
+    const S = Orbita.spotify;
+    if (!S || !S.conectado()) {
+      return `<section class="fin-tarjeta mus-conectar">
+          <span class="mus-conectar__icono" aria-hidden="true">${Orbita.icono('musica', 28)}</span>
+          <p style="margin: 0"><strong>Conecta tu Spotify</strong></p>
+          <p class="nota" style="margin: 0">Verás lo que suena, lo que escuchaste hace poco, tus canciones y artistas top y tu Wrapped de música. Órbita solo <strong>lee</strong>; no cambia nada de tu cuenta.</p>
+          <button class="boton boton--principal" type="button" id="mus-conectar">${Orbita.icono('musica')} Conectar Spotify</button>
+        </section>`;
+    }
+    const c = S.cache();
+    const mes = S.resumen('mes');
+    const nombreMes = MESES[new Date().getMonth()];
+    const rango = estado.rango || 'short_term';
+    const canciones = c['canciones_' + rango] || [];
+    const artistas = c['artistas_' + rango] || [];
+    const fila = (x, i, sub) => `<li><a class="ent-fila mus-fila" href="${esc(x.url)}" target="_blank" rel="noopener">
+        ${i !== null ? `<span class="mus-num">${i + 1}</span>` : ''}
+        ${x.portada || x.foto ? `<img class="ent-portada${x.foto ? ' mus-redonda' : ''}" src="${esc(x.portada || x.foto)}" alt="" loading="lazy">` : `<span class="ent-portada" aria-hidden="true"></span>`}
+        <span class="ent-fila__texto"><strong>${esc(x.nombre)}</strong><small>${esc(sub)}</small></span></a></li>`;
+    const hace = (iso) => {
+      const m = Math.round((Date.now() - new Date(iso)) / 60000);
+      return m < 60 ? `hace ${Math.max(1, m)} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d`;
+    };
+    return `
+      <button class="ent-wrapped" type="button" id="ent-wrapped" style="--c: var(--musica)">
+        <span><small>TU WRAPPED</small><strong>${nombreMes.charAt(0).toUpperCase() + nombreMes.slice(1)} en música</strong></span>
+        <span class="ent-wrapped__ver">Ver</span>
+      </button>
+      <div class="ent-cifras">
+        <div class="ent-cifra"><small>MINUTOS EN EL MES</small><strong style="color: var(--musica-tinta)">${mes.minutos.toLocaleString('es-CO')}</strong><span>${mes.veces} canción(es) contadas</span></div>
+        <div class="ent-cifra"><small>TU ARTISTA DEL MES</small><strong class="mus-artista">${mes.artistasTop[0] ? esc(mes.artistasTop[0][0]) : '–'}</strong><span>${mes.artistasTop[0] ? `${mes.artistasTop[0][1]} veces` : 'Escucha y vuelve'}</span></div>
+      </div>
+      ${c.ahora ? `<section class="fin-tarjeta mus-ahora">
+          ${c.ahora.portada ? `<img class="ent-portada" src="${esc(c.ahora.portada)}" alt="">` : ''}
+          <span class="ent-fila__texto"><small class="etiqueta">${c.ahora.sonando ? 'SONANDO AHORA' : 'EN PAUSA'}</small><strong>${esc(c.ahora.nombre)}</strong><small>${esc(c.ahora.artista)}</small></span>
+          ${c.ahora.sonando ? '<span class="mus-ondas" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}
+        </section>` : ''}
+      <section class="fin-tarjeta ent-grupo">
+        <div class="fin-tarjeta__cabeza"><span class="etiqueta">Tu top</span></div>
+        <div class="mus-rangos" role="group" aria-label="Periodo del top">
+          ${RANGOS.map(([id, n]) => `<button type="button" data-rango="${id}" aria-pressed="${id === rango}">${n}</button>`).join('')}
+        </div>
+        ${artistas.length ? `<p class="etiqueta mus-sub">Artistas</p><ul class="ent-lista">${artistas.slice(0, 5).map((a, i) => fila(a, i, a.generos.join(', ') || 'Artista')).join('')}</ul>` : ''}
+        ${canciones.length ? `<p class="etiqueta mus-sub">Canciones</p><ul class="ent-lista">${canciones.slice(0, 5).map((t, i) => fila(t, i, t.artista)).join('')}</ul>` : ''}
+        ${!artistas.length && !canciones.length ? '<p class="nota" style="margin: 0">Spotify aún no tiene un top para este periodo. Escucha un poco más y vuelve.</p>' : ''}
       </section>
-      <section class="fin-tarjeta"><p style="margin: 0"><strong>Spotify se conecta pronto</strong></p>
-        <p class="nota" style="margin: 0">Aquí verás lo que escuchas, tus artistas y canciones top y tu Wrapped de música.</p></section>`;
+      ${(c.recientes || []).length ? `<section class="fin-tarjeta ent-grupo">
+          <div class="fin-tarjeta__cabeza"><span class="etiqueta">Escuchado hace poco</span></div>
+          <ul class="ent-lista">${c.recientes.slice(0, 5).map((t) => fila(t, null, `${t.artista} · ${hace(t.cuando)}`)).join('')}</ul>
+        </section>` : ''}
+      <div class="opciones" style="grid-template-columns: 1fr">
+        <button class="boton" type="button" id="mus-actualizar">Actualizar</button>
+      </div>
+      <p class="nota ent-fuente">Datos de música: Spotify. El Wrapped cuenta lo que escuchas desde que conectaste Spotify; abre Órbita seguido para que no se pierda nada (Spotify solo guarda tus últimas 50 canciones).</p>`;
+  }
+
+  function tarjetasMusica(periodo) {
+    const S = Orbita.spotify;
+    const r = S.resumen(periodo);
+    const cuando = periodo === 'ano' ? `en ${new Date().getFullYear()}` : `en ${MESES[new Date().getMonth()]}`;
+    if (!r.veces) return [{ arriba: `Tu música ${cuando}`, grande: '0', texto: 'Todavía no hay canciones contadas. Escucha en Spotify, abre Órbita y aquí sale tu Wrapped.' }];
+    const s = [{ arriba: `Escuchaste ${cuando}`, grande: r.minutos.toLocaleString('es-CO'), texto: `minutos · ${r.veces} canciones` }];
+    if (r.artistasTop[0]) s.push({ arriba: 'Tu artista #1', grande: '#1', texto: `${r.artistasTop[0][0]} · ${r.artistasTop[0][1]} veces` });
+    if (r.artistasTop.length > 1) s.push({ arriba: 'Tus artistas top', grande: String(Math.min(5, r.artistasTop.length)), texto: r.artistasTop.slice(0, 5).map((a, i) => `${i + 1}. ${a[0]}`).join('   ') });
+    if (r.cancionesTop[0]) s.push({ arriba: 'Tu canción #1', grande: '#1', texto: `${r.cancionesTop[0][0]} · ${r.cancionesTop[0][1]} veces` });
+    if (r.cancionesTop.length > 1) s.push({ arriba: 'Tus canciones top', grande: String(Math.min(5, r.cancionesTop.length)), texto: r.cancionesTop.slice(0, 5).map((a, i) => `${i + 1}. ${a[0]}`).join('   ') });
+    if (periodo === 'ano') {
+      const top = r.porMes.indexOf(Math.max(...r.porMes));
+      if (r.porMes[top]) s.push({ arriba: 'Tu mes con más música', grande: MESES[top].charAt(0).toUpperCase() + MESES[top].slice(1, 3), texto: `${MESES[top]} · ${r.porMes[top].toLocaleString('es-CO')} minutos`, barras: r.porMes });
+    }
+    return s;
   }
 
   function contenido(tabId, t) {
@@ -165,6 +235,15 @@ Orbita.secciones = Orbita.secciones || {};
     if (agregar) agregar.addEventListener('click', () => buscar(estado.tab));
     const w = zona.querySelector('#ent-wrapped');
     if (w) w.addEventListener('click', () => wrapped(estado.tab, estado.tab === 'libros' ? 'ano' : 'mes'));
+    const mc = zona.querySelector('#mus-conectar');
+    if (mc) mc.addEventListener('click', () => { mc.disabled = true; Orbita.spotify.conectar(); });
+    const ma = zona.querySelector('#mus-actualizar');
+    if (ma) ma.addEventListener('click', async () => {
+      ma.disabled = true; ma.textContent = 'Actualizando…';
+      const r = await Orbita.spotify.actualizar();
+      Orbita.app.avisar(r.ok ? 'Música actualizada' : 'No se pudo actualizar. Revisa tu internet.');
+    });
+    zona.querySelectorAll('[data-rango]').forEach((b) => b.addEventListener('click', () => { estado.rango = b.dataset.rango; pintar(); }));
     zona.querySelectorAll('[data-item]').forEach((b) => b.addEventListener('click', () => detalle(b.dataset.item)));
     zona.querySelectorAll('[data-rapido]').forEach((b) => b.addEventListener('click', () => rapido(b.dataset.rapido)));
     zona.querySelectorAll('[data-ver-todo]').forEach((b) => b.addEventListener('click', () => verTodo(estado.tab, b.dataset.verTodo)));
@@ -517,7 +596,8 @@ Orbita.secciones = Orbita.secciones || {};
     const t = TABS[tabId];
     document.getElementById('ent-wrap')?.remove();
     let i = 0;
-    let tarjetas = tarjetasWrapped(tabId, periodo);
+    const hacer = (p) => tabId === 'musica' ? tarjetasMusica(p) : tarjetasWrapped(tabId, p);
+    let tarjetas = hacer(periodo);
     const capa = document.createElement('div');
     capa.id = 'ent-wrap';
     capa.className = 'ent-wrap';
@@ -536,6 +616,7 @@ Orbita.secciones = Orbita.secciones || {};
           ${c.portada ? portada(c.portada, 'ent-portada ent-portada--grande') : ''}
           <span class="ent-wrap__grande">${esc(c.grande)}</span>
           <span class="ent-wrap__texto">${esc(c.texto)}</span>
+          ${c.barras ? `<span class="mus-barras" aria-hidden="true">${c.barras.map((m) => `<i style="height: ${Math.max(4, Math.round(m / Math.max(...c.barras) * 100))}%"></i>`).join('')}</span>` : ''}
           ${c.estrellas ? estrellas(c.estrellas, 26) : ''}
         </button>
         <span class="ent-wrap__pista">${tarjetas.length > 1 ? 'Toca para seguir' : ''}</span>
@@ -545,7 +626,7 @@ Orbita.secciones = Orbita.secciones || {};
         </div>`;
       capa.querySelector('.ent-wrap__cerrar').addEventListener('click', cerrar);
       capa.querySelector('.ent-wrap__tarjeta').addEventListener('click', () => { i = (i + 1) % tarjetas.length; pintarW(); });
-      capa.querySelectorAll('[data-p]').forEach((b) => b.addEventListener('click', () => { periodo = b.dataset.p; tarjetas = tarjetasWrapped(tabId, periodo); i = 0; pintarW(); }));
+      capa.querySelectorAll('[data-p]').forEach((b) => b.addEventListener('click', () => { periodo = b.dataset.p; tarjetas = hacer(periodo); i = 0; pintarW(); }));
     };
     const cerrar = () => { capa.remove(); document.removeEventListener('keydown', tecla); };
     const tecla = (e) => { if (e.key === 'Escape') cerrar(); };
@@ -557,7 +638,7 @@ Orbita.secciones = Orbita.secciones || {};
 
   window.addEventListener('orbita:cambio', (e) => {
     const c = e.detail && e.detail.coleccion;
-    if (['entretenimiento', 'nube', 'todo'].includes(c) && Orbita.app.actual === 'musica' && !document.getElementById('fondo-hoja')) pintar();
+    if (['entretenimiento', 'musica', 'nube', 'todo'].includes(c) && Orbita.app.actual === 'musica' && !document.getElementById('fondo-hoja')) pintar();
   });
 
   // La sección se llama "musica" por dentro (así no cambia nada de lo guardado)
@@ -566,6 +647,6 @@ Orbita.secciones = Orbita.secciones || {};
     titulo: 'Entretenimiento',
     color: 'musica',
     dibujar() { return '<div id="zona-ent" class="ent"></div>'; },
-    montar() { pintar(); }
+    montar() { pintar(); if (estado.tab === 'musica' && Orbita.spotify) Orbita.spotify.alAbrir(); }
   };
 })();

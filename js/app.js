@@ -227,6 +227,17 @@ Orbita.app = {
       </div></div>`;
   },
 
+  // Spotify en Ajustes (se conecta desde Entretenimiento → Música)
+  bloqueSpotify() {
+    const S = Orbita.spotify;
+    if (!S || !S.conectado()) return `<div id="zona-spotify"><p class="nota" style="margin: 0">Spotify: sin conectar. Se conecta en Entretenimiento → Música.</p></div>`;
+    const c = S.cache();
+    const cuando = c.actualizado ? new Date(c.actualizado).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'nunca';
+    return `<div id="zona-spotify"><p style="margin: 0"><strong>Spotify conectado</strong></p>
+      <p class="nota" style="margin: 0">Actualizado ${cuando}. Tu registro de música se queda aunque desconectes.</p>
+      <button class="boton" type="button" id="quitar-spotify">Desconectar Spotify</button></div>`;
+  },
+
   // Apartado de Ajustes: fechas del semestre, nuevo semestre, archivo y copia a Google
   bloqueSemestre() {
     const A = Orbita.almacen;
@@ -335,6 +346,7 @@ Orbita.app = {
         <section class="ajustes__apartado" aria-labelledby="ap-calendarios">
           <h3 class="ajustes__titulo" id="ap-calendarios">Calendarios</h3>
           ${this.bloqueCalendario()}
+          ${this.bloqueSpotify()}
         </section>
 
         <section class="ajustes__apartado" aria-labelledby="ap-semestre">
@@ -458,6 +470,8 @@ Orbita.app = {
       this.avisar(r.ok ? `Listo: ${r.cuantos} evento(s)` : r.error);
       this.dibujarAjustes();
     });
+    const bSpo = document.getElementById('quitar-spotify');
+    if (bSpo) bSpo.addEventListener('click', () => { Orbita.spotify.desconectar(); this.dibujarAjustes(); this.avisar('Spotify desconectado'); });
     const bQuitar = document.getElementById('quitar-calendario');
     if (bQuitar) bQuitar.addEventListener('click', () => { cal.desconectar(); this.dibujarAjustes(); this.avisar('Google Calendar desconectado'); });
     // Semestre
