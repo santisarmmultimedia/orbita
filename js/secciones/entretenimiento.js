@@ -27,7 +27,7 @@ Orbita.secciones = Orbita.secciones || {};
   // Ícono y ayuda de cada tarjeta del paso "¿En qué vas?"
   const TARJETA = {
     visto: ['check', 'Puntúala'], terminada: ['check', 'Puntúala'], terminado: ['check', 'Puntúalo'],
-    viendo: ['ojo', 'Anota en qué capítulo vas'], leyendo: ['libro', 'Anota en qué página vas'],
+    viendo: ['ojo', 'Tacha las temporadas que veas'], leyendo: ['libro', 'Anota en qué página vas'],
     porVer: ['reloj', 'Se guarda en tu lista'], pendiente: ['reloj', 'Se guarda en tu lista'], quiero: ['reloj', 'Se guarda en tu lista']
   };
   const tabDe = (tipo) => Object.keys(TABS).find((k) => TABS[k].tipo === tipo);
@@ -238,6 +238,10 @@ Orbita.secciones = Orbita.secciones || {};
       if (total) avanceSerie = Math.round(v.length / total * 100);
     }
     if (x.tipo === 'libro') sub = x.estado === 'leyendo' && x.paginas ? `Página ${x.paginaActual || 0} de ${x.paginas}` : (x.autor || sub);
+    // Terminado: cuánto te tomó, o si ya lo habías leído/visto antes
+    const tomo = diasQueTomo(x);
+    if (x.antes) sub = [sub, 'de antes'].filter(Boolean).join(' · ');
+    else if (tomo) sub = [sub, textoDias(tomo)].filter(Boolean).join(' · ');
     const avance = x.tipo === 'libro' && x.estado === 'leyendo' && x.paginas ? Math.round(Math.min(1, (x.paginaActual || 0) / x.paginas) * 100) : null;
     const t = TABS[tabDe(x.tipo)];
     const rapido = x.estado === 'viendo' ? `Terminé T${siguiente(x)}` : x.estado === 'leyendo' ? 'Página' : x.estado === 'porVer' ? 'Ya la vi' : (x.estado === 'pendiente' || x.estado === 'quiero') ? 'Empecé' : '';
@@ -438,13 +442,28 @@ Orbita.secciones = Orbita.secciones || {};
         return `<button type="button" class="ent-paso" data-paso="${id}" style="--c: ${t.color}">
           <span class="ent-paso__icono">${Orbita.icono(TARJETA[id][0], 22)}</span>
           <span><strong>${n}</strong><small>${TARJETA[id][1]}</small></span></button>`;
-      }).join('')}</div>`,
+      }).join('')}
+        <button type="button" class="ent-paso" data-paso="antes" style="--c: ${t.color}">
+          <span class="ent-paso__icono">${Orbita.icono('reloj', 22)}</span>
+          <span><strong>${textoAntes(tabId)}</strong><small>Sin fechas · no cuenta en el Wrapped</small></span></button></div>`,
     (hoja) => hoja.querySelectorAll('[data-paso]').forEach((b) => b.addEventListener('click', () => {
       const e = b.dataset.paso;
       if (e === t.espera) { Orbita.app.cerrarHoja(); guardar(tabId, Object.assign({}, base, { estado: e })); return; }
+      if (e === 'antes') { editar(tabId, Object.assign({}, base, { antes: true }), null, t.hecho); return; }
       editar(tabId, base, null, e);
     })));
   }
+
+  // "Ya lo había leído" / "Ya la había visto": terminado antes de usar Órbita (sin fechas, no va al Wrapped)
+  function textoAntes(tabId) { return tabId === 'libros' ? 'Ya lo había leído' : 'Ya la había visto'; }
+
+  // Días que tomó (contando el primero y el último). null si no hay fecha de inicio
+  function diasQueTomo(x) {
+    if (!x.inicio || !x.fecha || x.antes) return null;
+    const d = A.diasEntre(x.inicio, x.fecha);
+    return d >= 0 ? d + 1 : null;
+  }
+  const textoDias = (d) => (d === 1 ? 'en 1 día' : `en ${d} días`);
 
   // Guarda algo nuevo con lo mínimo (para "Por ver", "Pendiente", "Quiero leer")
   function guardar(tabId, x) {
@@ -494,6 +513,9 @@ Orbita.secciones = Orbita.secciones || {};
     let nota = x.estrellas || 0;
     let elegido = x.estado;
     const textoNota = ['Sin calificar', 'No me gustó', 'Regular', 'Estuvo bien', 'Me gustó mucho', '¡Me encantó!'];
+    // Fechas: si ya lo estabas leyendo o viendo, se toma el día en que lo agregaste como inicio
+    const fechaInicio = x.inicio || (existente && existente.estado === t.curso ? (existente.agregado || '') : A.fecha());
+    const fechaFin = x.fecha || A.fecha();
     Orbita.app.abrirHoja(existente ? esc(x.titulo) : `Agregar ${t.una}`, () => `
       <form class="formulario" novalidate>
         <div class="ent-ficha">${portada(x, 'ent-portada ent-portada--grande')}
@@ -516,6 +538,12 @@ Orbita.secciones = Orbita.secciones || {};
         ${tabId === 'libros' ? `<div class="horario__horas" data-sec="progreso">
           <label class="campo"><span class="campo__texto">Voy en la página</span><input class="entrada" name="paginaActual" inputmode="numeric" maxlength="5" value="${x.paginaActual || ''}" placeholder="0"></label>
           <label class="campo"><span class="campo__texto">Páginas en total</span><input class="entrada" name="paginas" inputmode="numeric" maxlength="5" value="${x.paginas || ''}" placeholder="300"></label></div>` : ''}
+        ${tabId !== 'peliculas' ? `<label class="campo" data-sec="inicio"><span class="campo__texto">Empecé ${tabId === 'libros' ? 'a leerlo' : 'a verla'} el</span>
+          <input class="entrada" type="date" name="inicio" max="${A.fecha()}" value="${esc(fechaInicio)}"></label>` : ''}
+        <label class="campo" data-sec="fin"><span class="campo__texto">${tabId === 'libros' ? 'Lo terminé el' : tabId === 'series' ? 'La terminé el' : 'La vi el'}</span>
+          <input class="entrada" type="date" name="fin" max="${A.fecha()}" value="${esc(fechaFin)}"></label>
+        <label class="campo campo--fila" data-sec="puntuar"><input type="checkbox" class="casilla" name="antes" ${x.antes ? 'checked' : ''}>
+          <span class="campo__texto">${textoAntes(tabId)} antes (sin fechas, no cuenta en el Wrapped)</span></label>
         <label class="campo" data-sec="puntuar"><span class="campo__texto">Nota (opcional)</span><input class="entrada" name="nota" maxlength="140" value="${esc(x.nota || '')}" placeholder="Lo que más te gustó…"></label>
         <p class="formulario__error" role="alert" hidden></p>
         <button class="boton boton--principal" type="submit">Guardar</button>
@@ -534,9 +562,13 @@ Orbita.secciones = Orbita.secciones || {};
       }));
       // Solo se puntúa lo terminado; el progreso solo mientras lo ves o lees
       const mostrar = () => {
+        const antes = form.antes.checked && elegido === t.hecho;
         form.querySelectorAll('[data-sec="puntuar"]').forEach((el) => { el.hidden = elegido !== t.hecho; });
         form.querySelectorAll('[data-sec="progreso"]').forEach((el) => { el.hidden = elegido !== t.curso; });
+        form.querySelectorAll('[data-sec="inicio"]').forEach((el) => { el.hidden = antes || (elegido !== t.curso && elegido !== t.hecho); });
+        form.querySelectorAll('[data-sec="fin"]').forEach((el) => { el.hidden = antes || elegido !== t.hecho; });
       };
+      form.antes.addEventListener('change', mostrar);
       form.querySelectorAll('[data-estado]').forEach((b) => b.addEventListener('click', () => {
         elegido = b.dataset.estado;
         form.querySelectorAll('[data-estado]').forEach((o) => o.setAttribute('aria-pressed', o === b));
@@ -589,14 +621,23 @@ Orbita.secciones = Orbita.secciones || {};
         const error = form.querySelector('.formulario__error');
         if (!titulo) { error.textContent = 'Escribe el nombre.'; error.hidden = false; return; }
         const num = (k) => { const v = form[k] ? parseInt(form[k].value.replace(/\D/g, ''), 10) : NaN; return Number.isFinite(v) ? v : undefined; };
+        // Fechas
+        const antes = elegido === t.hecho && form.antes.checked;
+        const hoy = A.fecha();
+        const fOk = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v : '');
+        let inicio = form.inicio && !antes && (elegido === t.curso || elegido === t.hecho) ? fOk(form.inicio.value) : (antes ? '' : (x.inicio || ''));
+        let fin = elegido === t.hecho && !antes ? (fOk(form.fin.value) || hoy) : '';
+        if (inicio > hoy || fin > hoy) { error.textContent = 'Las fechas no pueden ser en el futuro.'; error.hidden = false; return; }
+        if (inicio && fin && inicio > fin) { error.textContent = 'La fecha en que terminaste va después de la de inicio.'; error.hidden = false; return; }
+        if (elegido === t.espera) inicio = '';
         const datos = {
           tipo: t.tipo, titulo, estado: elegido, estrellas: elegido === t.hecho ? nota : 0, nota: elegido === t.hecho ? form.nota.value.trim().slice(0, 140) : (x.nota || ''),
           fuente: x.fuente || 'manual', fuenteId: x.fuenteId || null, portada: x.portada || '', anio: x.anio || '',
           generos: x.generos || [], autor: x.autor || '', duracion: x.duracion || 0, temporadas: tabId === 'series' ? (totalTemps || 0) : (x.temporadas || 0),
           vistas: tabId === 'series' ? (elegido === 'terminada' && totalTemps ? Array.from({ length: totalTemps }, (_, i) => i + 1) : elegido === 'pendiente' ? [] : vistas) : undefined,
           paginas: num('paginas') !== undefined ? num('paginas') : (x.paginas || 0), paginaActual: num('paginaActual'),
-          // La fecha cuenta para el Wrapped: cuando lo terminas (o lo agregas ya terminado)
-          fecha: elegido === t.hecho ? (existente && existente.estado === t.hecho && existente.fecha ? existente.fecha : A.fecha()) : (x.fecha || ''),
+          // "fecha" = cuándo lo terminaste: es la que cuenta para el Wrapped ("Ya lo había…" no tiene)
+          fecha: fin, inicio, antes,
           agregado: x.agregado || A.fecha()
         };
         if (tabId === 'libros' && elegido === 'terminado' && datos.paginas) datos.paginaActual = datos.paginas;
@@ -696,6 +737,22 @@ Orbita.secciones = Orbita.secciones || {};
     if (tabId === 'libros' && r.autor) s.push({ tipo: 'intro', chico: 'Tu autor favorito', titulo: r.autor, sub: `${r.hechos.filter((x) => x.autor === r.autor).length} libro(s) suyos` });
     else if (r.genero) s.push({ tipo: 'intro', chico: 'Tu género favorito', titulo: r.genero, sub: `${r.hechos.filter((x) => (x.generos || []).includes(r.genero)).length} de tus ${t.varias}` });
     if (r.mejor) s.push({ tipo: 'mejor', arriba: `Tu mejor calificad${t.una.endsWith('a') ? 'a' : 'o'}`, img: r.mejor.portada, nombre: r.mejor.titulo, estrellas: r.mejor.estrellas, texto: r.mejor.nota || '' });
+    // Cuánto te tomó cada uno (libros y series con fecha de inicio)
+    if (tabId !== 'peliculas') {
+      const conDias = r.hechos.map((x) => ({ x, d: diasQueTomo(x) })).filter((o) => o.d).sort((a, b) => a.d - b.d);
+      if (conDias.length >= 2) {
+        const rapido = conDias[0], lento = conDias[conDias.length - 1];
+        s.push({ tipo: 'mejor', arriba: tabId === 'libros' ? 'El que más rápido leíste' : 'Tu maratón', img: rapido.x.portada, nombre: rapido.x.titulo, texto: `Lo terminaste ${textoDias(rapido.d)}` });
+        if (lento.d > rapido.d) s.push({ tipo: 'mejor', arriba: tabId === 'libros' ? 'El que más te demoraste' : 'La que más te demoraste', img: lento.x.portada, nombre: lento.x.titulo, texto: textoDias(lento.d).replace('en ', '') + ' para terminar' + (tabId === 'libros' ? 'lo' : 'la') });
+        const prom = Math.round(conDias.reduce((a, o) => a + o.d, 0) / conDias.length);
+        const conPag = conDias.filter((o) => o.x.paginas);
+        const porDia = conPag.length ? Math.round(conPag.reduce((a, o) => a + o.x.paginas, 0) / conPag.reduce((a, o) => a + o.d, 0)) : 0;
+        s.push({ tipo: 'numero', arriba: tabId === 'libros' ? 'En promedio, un libro te toma' : 'En promedio, una serie te toma', valor: prom, unidad: prom === 1 ? 'día' : 'días',
+          texto: tabId === 'libros' && porDia ? `Lees unas ${porDia} páginas al día` : `Contando ${conDias.length} ${t.varias}` });
+      } else if (conDias.length === 1) {
+        s.push({ tipo: 'mejor', arriba: tabId === 'libros' ? 'Te tomó' : 'La terminaste', img: conDias[0].x.portada, nombre: conDias[0].x.titulo, texto: textoDias(conDias[0].d) });
+      }
+    }
     const top = ordenados.filter((x) => x.estrellas);
     if (top.length >= 3) s.push({ tipo: 'podio', arriba: `Tu top ${cuando}`, items: top.slice(0, 5).map((x) => ({ nombre: x.titulo, img: x.portada, sub: '★'.repeat(x.estrellas) })) });
     if (periodo === 'ano') {
