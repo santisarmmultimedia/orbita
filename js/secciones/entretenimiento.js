@@ -850,6 +850,48 @@ Orbita.secciones = Orbita.secciones || {};
   });
 
   // La sección se llama "musica" por dentro (así no cambia nada de lo guardado)
+  /* ---------- Para el asistente: buscar y guardar sin abrir pantallas ---------- */
+  const ESTADO_ASIS = (t, e) => ({ quiero: t.espera, empezado: t.curso || t.espera, terminado: t.hecho, ya_lo_habia: t.hecho }[e] || t.espera);
+
+  // Busca el título en TMDB / Google Books y devuelve lo que encontró (o solo el título)
+  async function buscarParaAsistente(tipo, titulo) {
+    const tabId = tabDe(tipo);
+    if (!tabId) return null;
+    try {
+      const res = await buscarEn(tabId, titulo);
+      if (res && res[0]) return Object.assign({ tipo }, await completar(tabId, res[0]));
+    } catch { /* sin internet: se guarda solo con el nombre */ }
+    return { tipo, titulo, fuente: 'manual' };
+  }
+
+  // Guarda o actualiza (si ya lo tienes) con el estado que dijo el asistente
+  function guardarDesdeAsistente(base, opc) {
+    const tabId = tabDe(base.tipo);
+    const t = TABS[tabId];
+    const estadoNuevo = ESTADO_ASIS(t, opc.estado);
+    const hoy = A.fecha();
+    const ya = A.todos('entretenimiento').find((x) => x.tipo === base.tipo &&
+      ((base.fuenteId && x.fuenteId === base.fuenteId) || x.titulo.toLowerCase() === String(base.titulo).toLowerCase()));
+    const antes = opc.estado === 'ya_lo_habia';
+    const datos = {
+      tipo: t.tipo, titulo: (ya && ya.titulo) || base.titulo, estado: estadoNuevo,
+      estrellas: estadoNuevo === t.hecho ? Math.max(0, Math.min(5, Math.round(opc.estrellas || 0))) : 0,
+      fuente: base.fuente || 'manual', fuenteId: base.fuenteId || null, portada: base.portada || (ya && ya.portada) || '', anio: base.anio || '',
+      generos: base.generos || [], autor: base.autor || '', duracion: base.duracion || 0, temporadas: base.temporadas || (ya && ya.temporadas) || 0,
+      paginas: base.paginas || (ya && ya.paginas) || 0,
+      fecha: estadoNuevo === t.hecho && !antes ? (opc.fin || hoy) : '',
+      inicio: antes || estadoNuevo === t.espera || tabId === 'peliculas' ? '' : (opc.inicio || (ya && ya.inicio) || (ya && ya.estado === t.curso ? ya.agregado : '') || (estadoNuevo === t.curso ? hoy : '')),
+      antes
+    };
+    if (tabId === 'series' && estadoNuevo === 'terminada' && datos.temporadas) datos.vistas = Array.from({ length: datos.temporadas }, (_, i) => i + 1);
+    if (tabId === 'libros' && estadoNuevo === 'terminado' && datos.paginas) datos.paginaActual = datos.paginas;
+    if (ya) A.actualizar('entretenimiento', ya.id, datos);
+    else A.agregar('entretenimiento', Object.assign(datos, { nota: '', agregado: hoy }));
+    return { tabId, nombreEstado: t.estados.find(([e]) => e === estadoNuevo)[1], actualizado: Boolean(ya) };
+  }
+
+  Orbita.entretenimiento = { buscarParaAsistente, guardarDesdeAsistente, nombreEstado: (tipo, e) => { const t = TABS[tabDe(tipo)]; return t.estados.find(([x]) => x === ESTADO_ASIS(t, e))[1]; } };
+
   Orbita.secciones.musica = {
     nombre: 'Entretenimiento',
     titulo: 'Entretenimiento',

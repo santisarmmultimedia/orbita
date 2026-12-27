@@ -49,58 +49,121 @@ window.Orbita = window.Orbita || {};
 
   /* ---------- Lo que el asistente sabe de ti (se arma en cada mensaje) ---------- */
 
+  /* ---------- Lo que sabe de ti: el test y las notas (se guardan en tu cuenta) ---------- */
+
+  const perfil = () => Orbita.datos.leer('asistente-perfil', null);
+  const notas = () => Orbita.datos.leer('asistente-notas', []);
+  const guardarNotas = (l) => Orbita.datos.guardar('asistente-notas', l.slice(-40));
+
+  function textoPerfil() {
+    const p = perfil();
+    if (!p) return 'Todavía no hizo el test de bienvenida.';
+    const l = (x) => (Array.isArray(x) ? x.filter(Boolean).join(', ') : x);
+    return [
+      p.nombre && `Se llama ${p.nombre}.`,
+      p.trato && `Quiere que le hables: ${l(p.trato)}.`,
+      p.respuestas && `Respuestas: ${p.respuestas}.`,
+      p.dedica && `Se dedica a: ${l(p.dedica)}${p.carrera ? ' (' + p.carrera + ')' : ''}.`,
+      (p.despierta || p.duerme) && `Suele levantarse a las ${p.despierta || '?'} y acostarse a las ${p.duerme || '?'}.`,
+      p.metasPlata && p.metasPlata.length && `Con su plata quiere: ${l(p.metasPlata)}.`,
+      p.topeSemana && `Quiere gastar máximo ${A().dinero(p.topeSemana)} a la semana.`,
+      p.pelis && p.pelis.length && `Le gustan en películas y series: ${l(p.pelis)}.`,
+      p.libros && p.libros.length && `Le gustan en libros: ${l(p.libros)}.`,
+      p.musica && `Música que le gusta: ${p.musica}.`,
+      p.ayuda && p.ayuda.length && `Quiere ayuda sobre todo con: ${l(p.ayuda)}.`,
+      p.otro && `Además: ${p.otro}.`
+    ].filter(Boolean).join(' ');
+  }
+
+  /* ---------- Lo que el asistente sabe de tus datos (se arma en cada mensaje) ---------- */
+
   function contexto() {
     const a = A();
     const hoy = a.fecha();
-    const linea = (x) => `${x.inicio ? x.inicio + (x.fin ? '-' + x.fin : '') + ' ' : ''}${x.tipo === 'clase' ? 'Clase ' : x.tipo === 'tarea' ? 'Tarea ' : ''}${x.titulo}${x.lugar ? ' (' + x.lugar + ')' : ''}`;
+    const corto = (t, n = 40) => String(t || '').slice(0, n);
+    const linea = (x) => `${x.inicio ? x.inicio + (x.fin ? '-' + x.fin : '') + ' ' : ''}${x.tipo === 'clase' ? 'Clase ' : x.tipo === 'tarea' ? 'Tarea ' : ''}${corto(x.titulo)}${x.lugar ? ' (' + x.lugar + ')' : ''}`;
+    // Agenda de 30 días: los próximos 7 siempre, después solo los días con algo
     const dias = [];
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 30; i++) {
       const d = new Date(); d.setDate(d.getDate() + i);
       const f = a.fecha(d);
       const cosas = a.delDia(f).map(linea);
-      dias.push(`- ${i === 0 ? 'HOY ' : i === 1 ? 'MAÑANA ' : ''}${a.DIAS[d.getDay()]} ${f}: ${cosas.length ? cosas.join('; ') : 'nada'}`);
+      if (i < 7 || cosas.length) dias.push(`- ${i === 0 ? 'HOY ' : i === 1 ? 'MAÑANA ' : ''}${a.DIAS[d.getDay()]} ${f}: ${cosas.length ? cosas.join('; ') : 'nada'}`);
     }
-    const tareas = a.todos('tareas').filter((t) => !t.hecha).slice(0, 12).map((t) => `- ${t.titulo}${t.fecha ? ' (para ' + t.fecha + ')' : ''}`);
+    const clases = a.todos('clases').slice(0, 15).map((c) => `- [${c.id}] ${corto(c.nombre)}: ${(c.dias || []).map((d) => a.DIAS[d]).join(', ')} ${c.inicio || ''}-${c.fin || ''}${c.aula ? ' ' + c.aula : ''}`);
+    const eventos = a.todos('eventos').filter((e) => e.repite !== 'no' || (e.fecha || '') >= hoy).slice(0, 15).map((e) => `- [${e.id}] ${corto(e.titulo)} ${e.fecha}${e.hora ? ' ' + e.hora : ''}${e.repite && e.repite !== 'no' ? ' (cada ' + e.repite + ')' : ''}`);
+    const tareas = a.tareasPendientes().slice(0, 15).map((t) => `- [${t.id}] ${corto(t.titulo)}${t.fecha ? ' (para ' + t.fecha + ')' : ''}`);
+    const hechas = a.todos('tareas').filter((t) => t.hecha && a.semana().some((d) => d.fecha === t.hechaEn)).length;
     const b = a.bolsillos();
     const nombreB = (id) => (a.BOLSILLOS.find((x) => x.id === id) || { nombre: id }).nombre;
     const semana = a.semana().map((d) => d.fecha);
     const gastos = a.todos('gastos');
     const gSemana = gastos.filter((g) => semana.includes(g.fecha));
-    const gMes = gastos.filter((g) => (g.fecha || '').slice(0, 7) === hoy.slice(0, 7));
-    const porCat = {};
-    gMes.forEach((g) => { porCat[g.categoria] = (porCat[g.categoria] || 0) + g.monto; });
-    const pagos = a.pagosPendientes().slice(0, 6).map((p) => `- ${p.nombre}: ${a.dinero(p.monto)} vence ${p.fecha}${p.mensual ? ' (cada mes)' : ''}`);
-    const metas = a.todos('metas').slice(0, 6).map((m) => `- ${m.nombre}: llevas ${a.dinero(m.ahorrado || 0)} de ${a.dinero(m.precio)}`);
+    const suma = (l) => l.reduce((s, g) => s + g.monto, 0);
+    // Gastos de los últimos 3 meses, por mes y categoría
+    const meses = [0, 1, 2].map((k) => {
+      const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k);
+      const clave = a.fecha(d).slice(0, 7);
+      const g = gastos.filter((x) => (x.fecha || '').slice(0, 7) === clave);
+      const cat = {};
+      g.forEach((x) => { cat[x.categoria] = (cat[x.categoria] || 0) + x.monto; });
+      return `- ${clave}: ${a.dinero(suma(g))}${g.length ? ' (' + Object.entries(cat).sort((x, y) => y[1] - x[1]).map(([c, m]) => `${c} ${a.dinero(m)}`).join(', ') + ')' : ''}`;
+    });
+    const ultimos = gastos.slice(-15).reverse().map((g) => `- [${g.id}] ${corto(g.descripcion)} ${a.dinero(g.monto)} ${g.categoria} ${g.fecha}`);
+    const pagos = a.pagosPendientes().slice(0, 10).map((p) => `- [${p.id}] ${corto(p.nombre)}: ${a.dinero(p.monto)} vence ${p.fecha}${p.mensual ? ' (cada mes)' : ''}`);
+    const metas = a.todos('metas').slice(0, 8).map((m) => `- [${m.id}] ${corto(m.nombre)}: llevas ${a.dinero(m.ahorrado || 0)} de ${a.dinero(m.precio)}${m.fecha ? ' para ' + m.fecha : ''}`);
     const ent = a.todos('entretenimiento');
-    const viendo = ent.filter((x) => ['viendo', 'leyendo'].includes(x.estado)).slice(0, 8).map((x) => `${x.titulo} (${x.tipo})`);
+    const nombres = { visto: 'vista', porVer: 'por ver', viendo: 'viendo', terminada: 'terminada', pendiente: 'pendiente', leyendo: 'leyendo', terminado: 'terminado', quiero: 'quiere leer' };
+    const entLineas = ent.slice(-60).map((x) => `- ${x.tipo} "${corto(x.titulo, 50)}": ${nombres[x.estado] || x.estado}${x.estrellas ? ' ' + x.estrellas + '/5' : ''}${(x.generos || []).length ? ' [' + x.generos.slice(0, 2).join(', ') + ']' : ''}${x.autor ? ' de ' + corto(x.autor, 30) : ''}`);
     const S = Orbita.spotify;
     const mus = S && S.conectado() ? S.resumen('mes') : null;
+    const semanaMus = S && S.conectado() ? S.semana().reduce((s, d) => s + d.minutos, 0) : 0;
     const sem = a.semestre();
+    const lista = (titulo, l, vacio = '- nada') => [titulo, ...(l.length ? l : [vacio])];
     return [
       `Ahora: ${a.DIAS[new Date().getDay()]} ${hoy}, ${new Date().toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' })}.`,
       sem ? `Semestre: ${sem.nombre || ''} del ${sem.inicio} al ${sem.fin}.` : '',
-      'AGENDA (próximos 7 días):', ...dias,
-      'TAREAS PENDIENTES:', ...(tareas.length ? tareas : ['- ninguna']),
+      ...lista('AGENDA (próximos 30 días):', dias),
+      ...lista('CLASES [id]:', clases),
+      ...lista('EVENTOS [id]:', eventos),
+      ...lista('TAREAS PENDIENTES [id]:', tareas),
+      `Tareas hechas en los últimos 7 días: ${hechas}.`,
       `DINERO: total ${a.dinero(a.totalCuentas())}. Bolsillos: ${Object.entries(b).map(([id, m]) => `${nombreB(id)} ${a.dinero(m)}`).join(', ')}.`,
-      `GASTOS: últimos 7 días ${a.dinero(gSemana.reduce((s, g) => s + g.monto, 0))} (${gSemana.length} gastos); este mes ${a.dinero(gMes.reduce((s, g) => s + g.monto, 0))}. Por categoría este mes: ${Object.entries(porCat).map(([c, m]) => `${c} ${a.dinero(m)}`).join(', ') || 'nada'}.`,
-      `Últimos gastos: ${gastos.slice(-6).map((g) => `${g.descripcion} ${a.dinero(g.monto)} (${g.fecha})`).join('; ') || 'ninguno'}.`,
-      'PAGOS Y DEUDAS:', ...(pagos.length ? pagos : ['- ninguno']),
-      'METAS:', ...(metas.length ? metas : ['- ninguna']),
-      `ENTRETENIMIENTO: viendo o leyendo ahora: ${viendo.join(', ') || 'nada'}.`,
-      mus ? `MÚSICA este mes: ${mus.minutos} minutos; artista top ${mus.artistasTop[0] ? mus.artistasTop[0][0] : '-'}.` : ''
+      `Gastos de los últimos 7 días: ${a.dinero(suma(gSemana))} (${gSemana.length} gastos).`,
+      ...lista('GASTOS POR MES (este y los 2 anteriores):', meses),
+      ...lista('ÚLTIMOS GASTOS [id]:', ultimos),
+      ...lista('PAGOS Y DEUDAS [id]:', pagos),
+      ...lista('METAS [id]:', metas),
+      ...lista('ENTRETENIMIENTO (con calificación):', entLineas),
+      mus ? `MÚSICA: ${mus.minutos} min este mes, ${semanaMus} min los últimos 7 días; artistas top: ${mus.artistasTop.slice(0, 5).map((x) => x[0]).join(', ') || '-'}.` : ''
     ].filter(Boolean).join('\n');
   }
 
   function instrucciones() {
-    const nombre = Orbita.ajustes.valores && Orbita.ajustes.valores.nombre;
-    return `Eres el asistente de Órbita, la app personal de ${nombre || 'la persona'} (estudiante en Colombia).
-Responde SIEMPRE en español de Colombia, corto y claro (2 a 4 frases), sin emojis.
-Para preguntas sobre su agenda, tareas, dinero, pagos, metas o entretenimiento, usa SOLO los DATOS de abajo. Si algo no está, dilo; no inventes.
-Si pide anotar o registrar algo (un gasto, dinero que le llegó, una tarea, un evento, una deuda o pago, una meta), llama la función correspondiente. No digas que ya quedó guardado: la persona lo confirma en una tarjeta.
-Si en un mensaje hay varias cosas para anotar, llama una función por cada una.
+    const p = perfil() || {};
+    const nombre = p.nombre || (Orbita.ajustes.valores && Orbita.ajustes.valores.nombre);
+    const n = notas();
+    return `Eres el asistente personal de Órbita, la app de ${nombre || 'la persona'} (en Colombia).
+Responde SIEMPRE en español de Colombia${p.trato ? ', con un trato ' + p.trato : ''}, sin emojis. ${p.respuestas === 'detalladas' ? 'Puedes dar respuestas más completas cuando ayude.' : 'Sé corto y claro (2 a 5 frases) salvo que pida más.'}
+
+QUÉ PUEDES HACER
+- Responder sobre su agenda, clases, tareas, dinero, gastos, pagos, metas, entretenimiento y música usando SOLO los DATOS. Si algo no está, dilo; no inventes.
+- Anotar, cambiar o borrar cosas llamando la función que corresponda. NUNCA digas que ya quedó hecho: la persona lo confirma en una tarjeta. Para cambiar o borrar usa el [id] exacto de los DATOS; si no sabes cuál es, pregunta.
+- Si en un mensaje hay varias cosas, llama una función por cada una.
+- Dar SUGERENCIAS solo cuando las pida: plan de ahorro, cuánto gastar al día, cómo organizar la semana (usa los huecos libres entre clases y eventos, y propón las tareas con anotar_tarea o bloques con anotar_evento), resúmenes ("¿cómo me fue esta semana?") y recomendaciones de películas, series, libros o música basadas en lo que calificó alto y en su perfil.
+- Para recomendar películas, series o libros, llama recomendar con títulos REALES y exactos (no inventes títulos); la app los busca para mostrar la portada. No recomiendes lo que ya tiene en su lista.
+- Si te pide que recuerdes algo de ella o él (un gusto, una regla, una meta), llama recordar. Usa lo recordado siempre.
+- No ayudes con contraseñas, números de cuenta o tarjetas: di que eso no se guarda aquí.
+
+FORMATOS
 Dinero en pesos colombianos: "20 mil" = 20000, "20k" = 20000, "un palo" o "un millón" = 1000000, "lucas" = mil pesos.
-Fechas en formato AAAA-MM-DD, calculadas desde hoy. Horas en formato 24 h HH:MM.
-No ayudes con contraseñas, números de cuenta o tarjetas: di que eso no se guarda aquí.
+Fechas AAAA-MM-DD calculadas desde hoy. Horas en 24 h HH:MM. Días de la semana en minúscula: lunes, martes, miércoles, jueves, viernes, sábado, domingo.
+
+SOBRE LA PERSONA (test de bienvenida)
+${textoPerfil()}
+
+LO QUE TE PIDIÓ RECORDAR
+${n.length ? n.map((x) => '- ' + x.texto).join('\n') : '- nada todavía'}
 
 DATOS (${A().fecha()}):
 ${contexto()}`;
@@ -109,6 +172,7 @@ ${contexto()}`;
   /* ---------- Funciones que puede pedir (siempre con tu confirmación) ---------- */
 
   const CATS = () => A().CATEGORIAS.map((c) => c.id);
+  const DIAS_TXT = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   const FUNCIONES = () => [
     { name: 'anotar_gasto', description: 'Anota un gasto que la persona hizo.', parameters: { type: 'OBJECT', properties: {
       descripcion: { type: 'STRING', description: 'En qué gastó, corto. Ej: Almuerzo' },
@@ -137,7 +201,35 @@ ${contexto()}`;
       nombre: { type: 'STRING' },
       precio: { type: 'NUMBER' },
       tipo: { type: 'STRING', enum: ['compra', 'ahorro'] },
-      fecha: { type: 'STRING', description: 'Para cuándo, AAAA-MM-DD (opcional)' } }, required: ['nombre', 'precio'] } }
+      fecha: { type: 'STRING', description: 'Para cuándo, AAAA-MM-DD (opcional)' } }, required: ['nombre', 'precio'] } },
+    { name: 'anotar_clase', description: 'Una clase de la universidad con sus días y horario.', parameters: { type: 'OBJECT', properties: {
+      nombre: { type: 'STRING', description: 'Nombre de la materia' },
+      dias: { type: 'ARRAY', items: { type: 'STRING', enum: DIAS_TXT }, description: 'Días de la semana' },
+      inicio: { type: 'STRING', description: 'HH:MM' }, fin: { type: 'STRING', description: 'HH:MM' },
+      aula: { type: 'STRING', description: 'Salón (opcional)' } }, required: ['nombre', 'dias', 'inicio', 'fin'] } },
+    { name: 'anotar_entretenimiento', description: 'Agrega o actualiza una película, serie o libro en su lista.', parameters: { type: 'OBJECT', properties: {
+      tipo: { type: 'STRING', enum: ['pelicula', 'serie', 'libro'] },
+      titulo: { type: 'STRING', description: 'Título exacto' },
+      estado: { type: 'STRING', enum: ['quiero', 'empezado', 'terminado', 'ya_lo_habia'], description: 'quiero = por ver/leer; empezado = la está viendo/leyendo; terminado = la terminó ahora; ya_lo_habia = la había visto/leído antes de usar la app' },
+      estrellas: { type: 'NUMBER', description: '1 a 5 si la calificó (opcional)' },
+      inicio: { type: 'STRING', description: 'AAAA-MM-DD en que empezó (opcional)' },
+      fin: { type: 'STRING', description: 'AAAA-MM-DD en que terminó (opcional)' } }, required: ['tipo', 'titulo', 'estado'] } },
+    { name: 'cambiar_gasto', description: 'Corrige un gasto ya anotado (usa su id).', parameters: { type: 'OBJECT', properties: {
+      id: { type: 'STRING' }, descripcion: { type: 'STRING' }, monto: { type: 'NUMBER' },
+      categoria: { type: 'STRING', enum: CATS() }, fecha: { type: 'STRING' } }, required: ['id'] } },
+    { name: 'cambiar_evento', description: 'Cambia el nombre, día u hora de un evento (usa su id).', parameters: { type: 'OBJECT', properties: {
+      id: { type: 'STRING' }, titulo: { type: 'STRING' }, fecha: { type: 'STRING' }, hora: { type: 'STRING' } }, required: ['id'] } },
+    { name: 'cambiar_tarea', description: 'Cambia el nombre o la fecha de una tarea (usa su id).', parameters: { type: 'OBJECT', properties: {
+      id: { type: 'STRING' }, titulo: { type: 'STRING' }, fecha: { type: 'STRING' } }, required: ['id'] } },
+    { name: 'marcar_hecho', description: 'Marca una tarea como hecha o un pago como pagado (usa su id).', parameters: { type: 'OBJECT', properties: {
+      tipo: { type: 'STRING', enum: ['tarea', 'pago'] }, id: { type: 'STRING' } }, required: ['tipo', 'id'] } },
+    { name: 'borrar', description: 'Borra algo que ya está guardado (usa su id). Si es un gasto, la plata vuelve a su bolsillo.', parameters: { type: 'OBJECT', properties: {
+      tipo: { type: 'STRING', enum: ['gasto', 'tarea', 'evento', 'pago', 'meta', 'clase'] }, id: { type: 'STRING' } }, required: ['tipo', 'id'] } },
+    { name: 'recomendar', description: 'Recomienda películas, series o libros REALES (la app busca cada uno para mostrar la portada).', parameters: { type: 'OBJECT', properties: {
+      tipo: { type: 'STRING', enum: ['pelicula', 'serie', 'libro'] },
+      titulos: { type: 'ARRAY', items: { type: 'STRING' }, description: 'De 1 a 5 títulos exactos' } }, required: ['tipo', 'titulos'] } },
+    { name: 'recordar', description: 'Guarda algo que la persona quiere que recuerdes siempre (un gusto, una regla, una meta).', parameters: { type: 'OBJECT', properties: {
+      nota: { type: 'STRING', description: 'Frase corta en tercera persona. Ej: No le gustan las películas de terror' } }, required: ['nota'] } }
   ];
 
   // Convierte lo que pidió Gemini en datos de Órbita (revisando todo, sin confiar a ciegas)
@@ -176,8 +268,73 @@ ${contexto()}`;
         const d = { tipo: a.tipo === 'ahorro' ? 'ahorro' : 'compra', nombre: texto(a.nombre) || 'Meta', precio: plata(a.precio), fecha: fechaOk(a.fecha) };
         return d.precio ? { tipo: 'meta', datos: d } : null;
       }
+      case 'anotar_clase': {
+        const dias = [...new Set((a.dias || []).map((d) => DIAS_TXT.indexOf(String(d).toLowerCase().replace('miercoles', 'miércoles').replace('sabado', 'sábado'))).filter((i) => i >= 0))];
+        const ini = horaOk(a.inicio), fin = horaOk(a.fin);
+        if (!dias.length || !ini || !fin || fin <= ini) return null;
+        const aula = texto(a.aula, 30);
+        const horarios = {}; dias.forEach((d) => { horarios[d] = { inicio: ini, fin, aula }; });
+        return { tipo: 'clase', datos: { nombre: texto(a.nombre) || 'Clase', dias, horarios, inicio: ini, fin, aula } };
+      }
+      case 'anotar_entretenimiento': {
+        if (!['pelicula', 'serie', 'libro'].includes(a.tipo) || !texto(a.titulo)) return null;
+        return { tipo: 'entretenimiento', buscar: true, datos: { tipo: a.tipo, titulo: texto(a.titulo, 120), estado: ['quiero', 'empezado', 'terminado', 'ya_lo_habia'].includes(a.estado) ? a.estado : 'quiero', estrellas: Math.max(0, Math.min(5, Math.round(Number(a.estrellas) || 0))), inicio: fechaOk(a.inicio), fin: fechaOk(a.fin) } };
+      }
+      case 'cambiar_gasto': {
+        const g = A().todos('gastos').find((x) => x.id === a.id);
+        if (!g) return null;
+        const nuevo = { descripcion: texto(a.descripcion) || g.descripcion, monto: a.monto != null ? plata(a.monto) : g.monto, categoria: CATS().includes(a.categoria) ? a.categoria : g.categoria, fecha: fechaOk(a.fecha) || g.fecha };
+        if (nuevo.categoria === g.categoria && g.bolsillo) nuevo.bolsillo = g.bolsillo; // sale del mismo bolsillo
+        return nuevo.monto ? { tipo: 'cambiar_gasto', id: g.id, antes: g, datos: nuevo } : null;
+      }
+      case 'cambiar_evento': {
+        const e = A().todos('eventos').find((x) => x.id === a.id);
+        if (!e) return null;
+        return { tipo: 'cambiar_evento', id: e.id, antes: e, datos: { titulo: texto(a.titulo) || e.titulo, fecha: fechaOk(a.fecha) || e.fecha, hora: a.hora === '' ? '' : (horaOk(a.hora) || e.hora || '') } };
+      }
+      case 'cambiar_tarea': {
+        const t = A().todos('tareas').find((x) => x.id === a.id);
+        if (!t) return null;
+        return { tipo: 'cambiar_tarea', id: t.id, antes: t, datos: { titulo: texto(a.titulo) || t.titulo, fecha: a.fecha === '' ? '' : (fechaOk(a.fecha) || t.fecha || '') } };
+      }
+      case 'marcar_hecho': {
+        const col = a.tipo === 'pago' ? 'pagos' : 'tareas';
+        const x = A().todos(col).find((i) => i.id === a.id);
+        return x ? { tipo: 'hecho', col, id: x.id, datos: { nombre: x.titulo || x.nombre, monto: x.monto } } : null;
+      }
+      case 'borrar': {
+        const cols = { gasto: 'gastos', tarea: 'tareas', evento: 'eventos', pago: 'pagos', meta: 'metas', clase: 'clases' };
+        const col = cols[a.tipo];
+        const x = col && A().todos(col).find((i) => i.id === a.id);
+        return x ? { tipo: 'borrar', col, id: x.id, datos: { que: a.tipo, nombre: x.titulo || x.nombre || x.descripcion, monto: x.monto || x.precio } } : null;
+      }
+      case 'recomendar': {
+        if (!['pelicula', 'serie', 'libro'].includes(a.tipo)) return null;
+        const titulos = (a.titulos || []).map((t) => texto(t, 120)).filter(Boolean).slice(0, 5);
+        return titulos.map((t) => ({ tipo: 'reco', buscar: true, datos: { tipo: a.tipo, titulo: t, estado: 'quiero' } }));
+      }
+      case 'recordar': {
+        const nota = texto(a.nota, 160);
+        return nota ? { tipo: 'recordar', datos: { nota } } : null;
+      }
       default: return null;
     }
+  }
+
+  // Películas, series y libros: busca la portada y el título real antes de mostrar la tarjeta
+  async function completarPropuestas(lista) {
+    const ya = A().todos('entretenimiento');
+    const salida = await Promise.all(lista.map(async (p) => {
+      if (!p.buscar || !Orbita.entretenimiento) return p;
+      const base = await Orbita.entretenimiento.buscarParaAsistente(p.datos.tipo, p.datos.titulo);
+      if (!base) return null;
+      if (p.tipo === 'reco') {
+        if (base.fuente === 'manual') return null; // no se encontró: mejor no mostrar algo que tal vez no existe
+        if (ya.some((x) => x.tipo === p.datos.tipo && ((base.fuenteId && x.fuenteId === base.fuenteId) || x.titulo.toLowerCase() === base.titulo.toLowerCase()))) return null; // ya lo tiene
+      }
+      return Object.assign({}, p, { buscar: false, base });
+    }));
+    return salida.filter(Boolean);
   }
 
   // Texto de la tarjeta de confirmación
@@ -192,6 +349,30 @@ ${contexto()}`;
       case 'evento': return { titulo: 'Evento', lineas: [d.titulo, `${cuando(d.fecha)}${d.hora ? ' · ' + a.hora(d.hora) : ''}`, d.repite === 'semana' ? 'Cada semana' : d.repite === 'mes' ? 'Cada mes' : ''] };
       case 'pago': return { titulo: 'Deuda o pago', lineas: [d.nombre, a.dinero(d.monto), `Vence ${cuando(d.fecha)}${d.mensual ? ' · cada mes' : ''}`] };
       case 'meta': return { titulo: d.tipo === 'ahorro' ? 'Meta de ahorro' : 'Meta de compra', lineas: [d.nombre, a.dinero(d.precio), d.fecha ? 'Para ' + cuando(d.fecha) : ''] };
+      case 'clase': return { titulo: 'Clase', lineas: [d.nombre, d.dias.map((x) => a.DIAS[x]).join(', '), `${a.hora(d.inicio)} a ${a.hora(d.fin)}${d.aula ? ' · ' + d.aula : ''}`] };
+      case 'entretenimiento': {
+        const b = p.base || d;
+        const tipoTxt = { pelicula: 'Película', serie: 'Serie', libro: 'Libro' }[d.tipo];
+        const estado = Orbita.entretenimiento ? Orbita.entretenimiento.nombreEstado(d.tipo, d.estado) : d.estado;
+        return { titulo: tipoTxt, img: b.portada, lineas: [b.titulo, [estado, d.estrellas ? '★'.repeat(d.estrellas) : '', d.estado === 'ya_lo_habia' ? 'de antes' : ''].filter(Boolean).join(' · '), [b.autor, b.anio].filter(Boolean).join(' · ')] };
+      }
+      case 'reco': {
+        const b = p.base || d;
+        return { titulo: { pelicula: 'Te recomiendo · película', serie: 'Te recomiendo · serie', libro: 'Te recomiendo · libro' }[d.tipo], img: b.portada, lineas: [b.titulo, [b.autor, b.anio, (b.generos || []).slice(0, 2).join(', ')].filter(Boolean).join(' · ')] };
+      }
+      case 'cambiar_gasto': {
+        const x = p.antes, cambios = [];
+        if (d.descripcion !== x.descripcion) cambios.push(`${x.descripcion} → ${d.descripcion}`);
+        if (d.monto !== x.monto) cambios.push(`${a.dinero(x.monto)} → ${a.dinero(d.monto)}`);
+        if (d.categoria !== x.categoria) cambios.push(`${cat(x.categoria)} → ${cat(d.categoria)}`);
+        if (d.fecha !== x.fecha) cambios.push(`${cuando(x.fecha)} → ${cuando(d.fecha)}`);
+        return { titulo: 'Cambiar gasto', lineas: [x.descripcion, ...(cambios.length ? cambios : ['Sin cambios'])] };
+      }
+      case 'cambiar_evento': return { titulo: 'Cambiar evento', lineas: [p.antes.titulo, `${cuando(p.antes.fecha)}${p.antes.hora ? ' ' + a.hora(p.antes.hora) : ''} → ${cuando(d.fecha)}${d.hora ? ' ' + a.hora(d.hora) : ''}`, d.titulo !== p.antes.titulo ? 'Nuevo nombre: ' + d.titulo : ''] };
+      case 'cambiar_tarea': return { titulo: 'Cambiar tarea', lineas: [p.antes.titulo, d.titulo !== p.antes.titulo ? 'Nuevo nombre: ' + d.titulo : '', (d.fecha || '') !== (p.antes.fecha || '') ? `Para ${d.fecha ? cuando(d.fecha) : 'sin fecha'}` : ''] };
+      case 'hecho': return { titulo: p.col === 'pagos' ? 'Marcar como pagado' : 'Marcar tarea como hecha', lineas: [d.nombre, p.col === 'pagos' ? `${a.dinero(d.monto)} · se anota como gasto` : ''] };
+      case 'borrar': return { titulo: `Borrar ${d.que}`, lineas: [d.nombre, d.monto ? a.dinero(d.monto) : '', d.que === 'gasto' ? 'La plata vuelve a su bolsillo' : 'No se puede deshacer'] };
+      case 'recordar': return { titulo: 'Recordar', lineas: [d.nota] };
       default: return { titulo: '', lineas: [] };
     }
   }
@@ -204,6 +385,22 @@ ${contexto()}`;
     else if (p.tipo === 'evento') a.agregar('eventos', d);
     else if (p.tipo === 'pago') { a.agregar('pagos', d); if (Orbita.finanzas) setTimeout(() => Orbita.finanzas.ofrecerApartar(), 60); }
     else if (p.tipo === 'meta') { const m = a.agregar('metas', Object.assign(d, { ahorrado: 0 })); if (Orbita.finanzas) setTimeout(() => Orbita.finanzas.ofrecerMeta(m.id), 60); }
+    else if (p.tipo === 'clase') a.agregar('clases', d);
+    else if (p.tipo === 'entretenimiento' || p.tipo === 'reco') Orbita.entretenimiento.guardarDesdeAsistente(p.base || d, p.tipo === 'reco' ? { estado: 'quiero' } : d);
+    else if (p.tipo === 'cambiar_gasto') { quitarGasto(p.id); a.registrarGasto(d); }
+    else if (p.tipo === 'cambiar_evento') a.actualizar('eventos', p.id, d);
+    else if (p.tipo === 'cambiar_tarea') a.actualizar('tareas', p.id, d);
+    else if (p.tipo === 'hecho') { if (p.col === 'pagos') a.marcarPagado(p.id); else a.marcarHecha(p.id); }
+    else if (p.tipo === 'borrar') { if (p.col === 'gastos') quitarGasto(p.id); else a.quitar(p.col, p.id); }
+    else if (p.tipo === 'recordar') guardarNotas(notas().concat({ id: Date.now().toString(36), texto: d.nota, fecha: a.fecha() }));
+  }
+
+  // Borra un gasto devolviendo la plata a sus bolsillos (como borrarlo del historial)
+  function quitarGasto(id) {
+    const a = A();
+    const mov = a.todos('movimientos').find((m) => m.refId === id && (m.tipo === 'salio' || m.tipo === 'pago'));
+    if (mov) a.borrarMovimiento(mov.id);
+    else a.quitar('gastos', id);
   }
 
   /* ---------- Hablar con Gemini ---------- */
@@ -217,7 +414,7 @@ ${contexto()}`;
       systemInstruction: { parts: [{ text: instrucciones() }] },
       contents: historial.concat({ role: 'user', parts: [{ text: mensaje }] }),
       tools: [{ functionDeclarations: FUNCIONES() }],
-      generationConfig: { temperature: 0.3, maxOutputTokens: 700 }
+      generationConfig: { temperature: 0.4, maxOutputTokens: 2048 }
     };
     const lista = await modelos();
     let ultimoError = null;
@@ -234,8 +431,9 @@ ${contexto()}`;
         const d = await r.json();
         const partes = (((d.candidates || [])[0] || {}).content || {}).parts || [];
         const textoIA = partes.filter((p) => p.text && !p.thought).map((p) => p.text).join('\n').trim();
-        const propuestas = partes.filter((p) => p.functionCall).map((p) => propuesta(p.functionCall)).filter(Boolean);
-        return { texto: textoIA, propuestas };
+        const llamadas = partes.filter((p) => p.functionCall);
+        const propuestas = await completarPropuestas(llamadas.flatMap((p) => [].concat(propuesta(p.functionCall) || [])));
+        return { texto: textoIA, propuestas, llamadas: llamadas.length };
       }
       const err = await r.json().catch(() => ({}));
       const msg = ((err.error || {}).message || '').toLowerCase();
@@ -264,22 +462,26 @@ ${contexto()}`;
     if (m.rol === 'yo') return `<li class="asis-msg asis-msg--yo">${esc(m.texto)}</li>`;
     const tarjetas = (m.propuestas || []).map((p, j) => {
       const r = resumenPropuesta(p);
-      const hecho = { guardado: 'Guardado', no: 'Descartado', abierto: 'Abierto en el formulario' }[p.estado] || '';
-      return `<div class="asis-prop ${hecho ? 'asis-prop--hecha' : ''}">
+      const hecho = { guardado: { borrar: 'Borrado', hecho: 'Listo', recordar: 'Lo recordaré', reco: 'Agregado a tu lista' }[p.tipo] || 'Guardado', no: 'Descartado', abierto: 'Abierto en el formulario' }[p.estado] || '';
+      const boton = { ingreso: 'Repartir', borrar: 'Borrar', hecho: 'Marcar', recordar: 'Recordar', reco: 'Agregar a mi lista', cambiar_gasto: 'Cambiar', cambiar_evento: 'Cambiar', cambiar_tarea: 'Cambiar' }[p.tipo] || 'Guardar';
+      const editable = ['gasto', 'tarea', 'evento', 'pago', 'meta', 'clase'].includes(p.tipo);
+      const img = r.img && /^https:\/\//.test(r.img) ? `<img class="asis-prop__img" src="${esc(r.img)}" alt="" loading="lazy">` : '';
+      return `<div class="asis-prop ${hecho ? 'asis-prop--hecha' : ''} ${img ? 'asis-prop--img' : ''}">
+        ${img}<div class="asis-prop__texto">
         <span class="etiqueta">${esc(r.titulo)}</span>
         ${r.lineas.filter(Boolean).map((l, k) => k === 0 ? `<strong>${esc(l)}</strong>` : `<span>${esc(l)}</span>`).join('')}
         ${hecho ? `<span class="asis-prop__estado">${p.estado === 'guardado' ? Orbita.icono('check', 16) : ''} ${hecho}</span>` : `
         <div class="asis-prop__botones">
-          <button class="boton boton--principal" type="button" data-prop="${i}:${j}:si">${p.tipo === 'ingreso' ? 'Repartir' : 'Guardar'}</button>
-          ${p.tipo !== 'ingreso' ? `<button class="boton" type="button" data-prop="${i}:${j}:editar">Editar</button>` : ''}
+          <button class="boton ${p.tipo === 'borrar' ? 'boton--peligro' : 'boton--principal'}" type="button" data-prop="${i}:${j}:si">${boton}</button>
+          ${editable ? `<button class="boton" type="button" data-prop="${i}:${j}:editar">Editar</button>` : ''}
           <button class="boton boton--texto" type="button" data-prop="${i}:${j}:no">No</button>
         </div>`}
-      </div>`;
+      </div></div>`;
     }).join('');
     return `<li class="asis-msg asis-msg--ia ${m.error ? 'asis-msg--error' : ''}">${m.texto ? `<p>${formato(m.texto)}</p>` : ''}${tarjetas}</li>`;
   }
 
-  const SUGERENCIAS = ['¿Qué tengo mañana?', 'Gasté 15 mil en almuerzo', '¿Cuánto he gastado esta semana?', 'Tengo parcial el viernes'];
+  const SUGERENCIAS = ['¿Qué tengo mañana?', 'Gasté 15 mil en almuerzo', '¿Cómo me fue esta semana?', 'Organízame la semana', 'Recomiéndame una serie', '¿Cuánto puedo gastar al día?'];
 
   function pantallaLlave() {
     return `<div class="asis-llave">
@@ -299,8 +501,82 @@ ${contexto()}`;
     </div>`;
   }
 
-  function abrir() {
-    Orbita.app.abrirHoja('Asistente', () => `<div class="asis" id="asis"></div>`, (hoja) => pintar(hoja.querySelector('#asis')));
+  function abrir(modo) {
+    Orbita.app.abrirHoja(modo === 'test' ? 'Lo que sé de ti' : 'Asistente', () => `<div class="asis" id="asis"></div>`, (hoja) => {
+      const zona = hoja.querySelector('#asis');
+      if (modo === 'test') pintarTest(zona, true); else pintar(zona);
+    });
+  }
+
+  /* ---------- Test de bienvenida: lo básico para que el asistente te conozca ---------- */
+
+  const OPCIONES = {
+    trato: [['relajado, como un amigo', 'Relajado'], ['normal', 'Normal'], ['formal', 'Formal']],
+    respuestas: [['cortas', 'Cortas'], ['detalladas', 'Detalladas']],
+    dedica: ['Estudio', 'Trabajo'],
+    metasPlata: ['Ahorrar', 'Pagar deudas', 'Controlar mis gastos', 'Comprar algo'],
+    pelis: ['Acción', 'Comedia', 'Drama', 'Terror', 'Ciencia ficción', 'Animación', 'Anime', 'Romance', 'Suspenso', 'Documentales'],
+    libros: ['Novela', 'Fantasía', 'Ciencia ficción', 'Misterio', 'Romance', 'Historia', 'Desarrollo personal', 'Cómics y manga'],
+    ayuda: ['Organizar mi tiempo', 'Mi plata', 'Recomendaciones', 'Estudiar', 'Recordarme cosas']
+  };
+
+  function chipsTest(id, opciones, elegidos, unico) {
+    const lista = opciones.map((o) => (Array.isArray(o) ? o : [o, o]));
+    return `<div class="chips" role="group" data-test="${id}" ${unico ? 'data-unico' : ''}>${lista.map(([v, n]) =>
+      `<button class="chip" type="button" data-valor="${esc(v)}" aria-pressed="${[].concat(elegidos || []).includes(v)}">${esc(n)}</button>`).join('')}</div>`;
+  }
+
+  function pintarTest(zona, editando) {
+    const p = perfil() || { nombre: (Orbita.ajustes.valores && Orbita.ajustes.valores.nombre) || '', trato: 'relajado, como un amigo', respuestas: 'cortas' };
+    const grupo = (titulo, html, ayuda) => `<fieldset class="campo asis-test__grupo"><legend class="campo__texto">${titulo}</legend>${ayuda ? `<span class="nota">${ayuda}</span>` : ''}${html}</fieldset>`;
+    zona.innerHTML = `
+      <form class="formulario asis-test" novalidate>
+        <p style="margin: 0">${editando ? 'Cambia lo que quieras. El asistente lo usa en cada respuesta.' : '<strong>Conozcámonos.</strong> Son unas preguntas rápidas para que el asistente te ayude mejor desde el principio. Todas son opcionales.'}</p>
+        <label class="campo"><span class="campo__texto">¿Cómo te llamo?</span><input class="entrada" name="nombre" maxlength="30" value="${esc(p.nombre || '')}" placeholder="Santi"></label>
+        ${grupo('¿Cómo quieres que te hable?', chipsTest('trato', OPCIONES.trato, p.trato, true))}
+        ${grupo('Respuestas', chipsTest('respuestas', OPCIONES.respuestas, p.respuestas, true))}
+        ${grupo('¿A qué te dedicas?', chipsTest('dedica', OPCIONES.dedica, p.dedica))}
+        <label class="campo"><span class="campo__texto">¿Qué estudias o en qué trabajas? (opcional)</span><input class="entrada" name="carrera" maxlength="60" value="${esc(p.carrera || '')}" placeholder="Ingeniería Multimedia"></label>
+        <div class="horario__horas">
+          <label class="campo"><span class="campo__texto">Te levantas a las</span><input class="entrada" type="time" name="despierta" value="${esc(p.despierta || '')}"></label>
+          <label class="campo"><span class="campo__texto">Te acuestas a las</span><input class="entrada" type="time" name="duerme" value="${esc(p.duerme || '')}"></label>
+        </div>
+        ${grupo('Con tu plata quieres…', chipsTest('metasPlata', OPCIONES.metasPlata, p.metasPlata))}
+        <label class="campo"><span class="campo__texto">Máximo que quieres gastar a la semana (opcional)</span><input class="entrada" name="topeSemana" inputmode="numeric" value="${p.topeSemana ? A().dineroCampo(p.topeSemana) : ''}" placeholder="$ 100.000"></label>
+        ${grupo('Películas y series que te gustan', chipsTest('pelis', OPCIONES.pelis, p.pelis))}
+        ${grupo('Libros que te gustan', chipsTest('libros', OPCIONES.libros, p.libros))}
+        <label class="campo"><span class="campo__texto">Música que te gusta (artistas o géneros)</span><input class="entrada" name="musica" maxlength="120" value="${esc(p.musica || '')}" placeholder="Milo J, Morat, reguetón…"></label>
+        ${grupo('¿En qué quieres que te ayude más?', chipsTest('ayuda', OPCIONES.ayuda, p.ayuda))}
+        <label class="campo"><span class="campo__texto">Algo más que deba saber (opcional)</span><textarea class="entrada" name="otro" rows="2" maxlength="300" placeholder="Ej: trabajo los fines de semana">${esc(p.otro || '')}</textarea></label>
+        <button class="boton boton--principal" type="submit">${editando ? 'Guardar' : 'Listo'}</button>
+        ${editando ? '' : '<button class="boton boton--texto" type="button" data-saltar>Saltar por ahora</button>'}
+      </form>`;
+    const form = zona.querySelector('form');
+    form.querySelectorAll('[data-test]').forEach((g) => g.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-valor]');
+      if (!b) return;
+      const activo = b.getAttribute('aria-pressed') === 'true';
+      if (g.hasAttribute('data-unico')) g.querySelectorAll('[data-valor]').forEach((o) => o.setAttribute('aria-pressed', 'false'));
+      b.setAttribute('aria-pressed', String(!activo || g.hasAttribute('data-unico')));
+    }));
+    const tope = form.elements.topeSemana;
+    tope.addEventListener('input', () => { const n = parseInt(tope.value.replace(/\D/g, ''), 10); tope.value = Number.isFinite(n) ? A().dineroCampo(n) : ''; });
+    const saltar = form.querySelector('[data-saltar]');
+    if (saltar) saltar.addEventListener('click', () => { Orbita.datos.guardar('nube-asistente-test-saltado', true); pintar(zona); });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const elegidos = (id) => [...form.querySelectorAll(`[data-test="${id}"] [aria-pressed="true"]`)].map((b) => b.dataset.valor);
+      const txt = (k, n) => form.elements[k].value.replace(/\s+/g, ' ').trim().slice(0, n);
+      const n = parseInt(tope.value.replace(/\D/g, ''), 10);
+      Orbita.datos.guardar('asistente-perfil', {
+        nombre: txt('nombre', 30), trato: elegidos('trato')[0] || '', respuestas: elegidos('respuestas')[0] || '',
+        dedica: elegidos('dedica'), carrera: txt('carrera', 60), despierta: form.elements.despierta.value, duerme: form.elements.duerme.value,
+        metasPlata: elegidos('metasPlata'), topeSemana: Number.isFinite(n) ? n : 0, pelis: elegidos('pelis'), libros: elegidos('libros'),
+        musica: txt('musica', 120), ayuda: elegidos('ayuda'), otro: txt('otro', 300), fecha: A().fecha()
+      });
+      if (editando) { Orbita.app.cerrarHoja(); Orbita.app.avisar('Listo, ya lo tengo en cuenta'); return; }
+      pintar(zona);
+    });
   }
 
   function pintar(zona) {
@@ -318,10 +594,11 @@ ${contexto()}`;
       });
       return;
     }
+    if (!perfil() && !Orbita.datos.leer('nube-asistente-test-saltado', false)) { pintarTest(zona, false); return; }
     const lista = chat();
     zona.innerHTML = `
       <ol class="asis-lista" id="asis-lista" aria-live="polite" tabindex="0" aria-label="Conversación">
-        ${lista.length ? lista.map(burbuja).join('') : `<li class="asis-msg asis-msg--ia"><p>Hola. Puedo anotar gastos, tareas, eventos, deudas o metas, y responderte sobre tu agenda y tu plata. ¿Qué necesitas?</p></li>`}
+        ${lista.length ? lista.map(burbuja).join('') : `<li class="asis-msg asis-msg--ia"><p>Hola${perfil() && perfil().nombre ? ', ' + esc(perfil().nombre) : ''}. Puedo anotar, cambiar o borrar gastos, tareas, eventos, deudas, metas, clases, películas, series y libros; responderte sobre tu agenda y tu plata, y darte sugerencias cuando me las pidas. ¿Qué necesitas?</p></li>`}
       </ol>
       ${lista.length ? '' : `<div class="chips">${SUGERENCIAS.map((s) => `<button class="chip" type="button" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div>`}
       <form class="asis-escribir" id="asis-escribir" novalidate>
@@ -372,7 +649,7 @@ ${contexto()}`;
       p.estado = 'guardado';
       guardarChat(todo);
       pintar(zona);
-      Orbita.app.avisar('Guardado');
+      Orbita.app.avisar({ borrar: 'Borrado', hecho: 'Listo', recordar: 'Lo recordaré', reco: 'Agregado a tu lista', cambiar_gasto: 'Cambiado', cambiar_evento: 'Cambiado', cambiar_tarea: 'Cambiado' }[p.tipo] || 'Guardado');
     });
     if (!zona.dataset.enfocado) { zona.dataset.enfocado = '1'; setTimeout(() => area.focus(), 80); }
   }
@@ -396,8 +673,9 @@ ${contexto()}`;
     let respuesta;
     try {
       const r = await preguntar(mensaje);
-      const resumen = r.propuestas.length ? `Te propongo anotar: ${r.propuestas.map((p) => resumenPropuesta(p).titulo.toLowerCase() + ' "' + resumenPropuesta(p).lineas[0] + '"').join(', ')}.` : '';
-      respuesta = { rol: 'ia', texto: r.texto || resumen || 'No entendí bien. ¿Me lo dices de otra forma?', propuestas: r.propuestas };
+      const resumen = r.propuestas.length ? `Te propongo: ${r.propuestas.map((p) => resumenPropuesta(p).titulo.toLowerCase() + ' "' + resumenPropuesta(p).lineas[0] + '"').join(', ')}.` : '';
+      const nada = r.llamadas && !r.propuestas.length ? 'No encontré eso en tus datos (o no lo pude buscar). ¿Me das más detalles?' : '';
+      respuesta = { rol: 'ia', texto: r.texto || resumen || nada || 'No entendí bien. ¿Me lo dices de otra forma?', propuestas: r.propuestas };
     } catch (e) {
       respuesta = { rol: 'ia', texto: ERRORES[e.tipo] || ERRORES.otro, error: true };
     }
@@ -416,6 +694,9 @@ ${contexto()}`;
         ? `<p style="margin: 0"><strong>Gemini conectado</strong></p>
            <p class="nota" style="margin: 0">La llave está guardada solo en este celular.</p>
            <button class="boton" type="button" id="asis-abrir">${Orbita.icono('chispa')} Abrir asistente</button>
+           <button class="boton" type="button" id="asis-perfil">${perfil() ? 'Lo que sabe de ti' : 'Hacer el test para que te conozca'}</button>
+           ${notas().length ? `<p class="campo__texto" style="margin: 6px 0 0">Te pidió recordar</p>
+             <ul class="asis-notas">${notas().map((x) => `<li><span>${esc(x.texto)}</span><button class="boton boton--texto" type="button" data-olvidar="${esc(x.id)}" aria-label="Olvidar: ${esc(x.texto)}">Olvidar</button></li>`).join('')}</ul>` : ''}
            <button class="boton boton--peligro" type="button" id="asis-quitar">Quitar llave</button>`
         : `<p class="nota" style="margin: 0">Sin conectar. Necesitas una llave gratis de Gemini (aistudio.google.com).</p>
            <button class="boton" type="button" id="asis-abrir">${Orbita.icono('chispa')} Configurar asistente</button>`}
@@ -425,6 +706,13 @@ ${contexto()}`;
   function conectarAjustes(alCambiar) {
     const ab = document.getElementById('asis-abrir');
     if (ab) ab.addEventListener('click', abrir);
+    const pf = document.getElementById('asis-perfil');
+    if (pf) pf.addEventListener('click', () => abrir('test'));
+    document.querySelectorAll('[data-olvidar]').forEach((b) => b.addEventListener('click', () => {
+      guardarNotas(notas().filter((x) => x.id !== b.dataset.olvidar));
+      alCambiar();
+      Orbita.app.avisar('Olvidado');
+    }));
     const q = document.getElementById('asis-quitar');
     if (q) q.addEventListener('click', () => { quitarLlave(); alCambiar(); Orbita.app.avisar('Llave quitada'); });
   }
