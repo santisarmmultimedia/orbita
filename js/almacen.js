@@ -138,21 +138,21 @@ Orbita.almacen = {
   },
 
   dinero(n) {
-    if (this.ocultos()) return '$ •••••';
+    if (this.ocultos()) return '$\u00a0•••••';
     return this.dineroCampo(n);
   },
 
   // Para los campos donde escribes: nunca se oculta
   dineroCampo(n) {
-    return '$ ' + Math.round(n).toLocaleString('es-CO');
+    return '$\u00a0' + Math.round(n).toLocaleString('es-CO'); // espacio que no se parte: el $ no queda solo en una línea
   },
 
   dineroCorto(n) {
-    if (this.ocultos()) return '$ •••';
+    if (this.ocultos()) return '$\u00a0•••';
     const a = Math.abs(n);
-    if (a >= 1e9) return '$ ' + Math.round(n / 1e6).toLocaleString('es-CO') + ' M'; // ej. $ 1.250 M
-    if (a >= 1e6) return '$ ' + (n / 1e6).toFixed(2).replace(/\.?0+$/, '').replace('.', ',') + ' M';
-    if (a >= 1e4) return '$ ' + Math.round(n / 1000) + ' mil';
+    if (a >= 1e9) return '$\u00a0' + Math.round(n / 1e6).toLocaleString('es-CO') + '\u00a0M'; // ej. $ 1.250 M
+    if (a >= 1e6) return '$\u00a0' + (n / 1e6).toFixed(2).replace(/\.?0+$/, '').replace('.', ',') + '\u00a0M';
+    if (a >= 1e4) return '$\u00a0' + Math.round(n / 1000) + '\u00a0mil';
     return this.dinero(n);
   },
 
