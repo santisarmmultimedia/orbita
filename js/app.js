@@ -35,6 +35,7 @@ Orbita.app = {
     this.registrarServiceWorker();
     this.revisarPagos();
     setInterval(() => this.revisarPagos(), 30 * 60 * 1000); // cada 30 min mientras la app está abierta
+    setTimeout(() => this.avisoDelDia(), 1200);
     // Primero la pantalla de inicio de sesión; la bienvenida sale cuando entras
     const conInicio = Orbita.inicio && Orbita.inicio.mostrarSiHaceFalta();
     if (!conInicio && Orbita.bienvenida) setTimeout(() => Orbita.bienvenida.mostrarSiHaceFalta(), 400);
@@ -64,6 +65,23 @@ Orbita.app = {
       pendientes.forEach((p) => { avisados[p.id] = hoy; });
       Orbita.datos.guardar('avisados', avisados);
     } catch { /* el navegador no dejó mostrar el aviso */ }
+  },
+
+  // Al abrir la app (una vez al día): lo que vence hoy o mañana y los eventos de hoy
+  avisoDelDia() {
+    const A = Orbita.almacen;
+    const hoy = A.fecha();
+    if (Orbita.datos.leer('nube-aviso-dia', '') === hoy) return;
+    const cerca = (f) => f && A.diasEntre(hoy, f) >= 0 && A.diasEntre(hoy, f) <= 1;
+    const cuando = (f) => (f === hoy ? 'hoy' : 'mañana');
+    const cosas = [
+      ...A.pagosPendientes().filter((p) => cerca(p.fecha)).map((p) => `${p.nombre} vence ${cuando(p.fecha)}`),
+      ...A.tareasPendientes().filter((t) => cerca(t.fecha)).map((t) => `${t.titulo} es para ${cuando(t.fecha)}`),
+      ...A.todos('eventos').filter((e) => e.fecha === hoy).map((e) => `Hoy: ${e.titulo}${e.hora ? ' a las ' + A.hora(e.hora) : ''}`)
+    ];
+    if (!cosas.length) return;
+    Orbita.datos.guardar('nube-aviso-dia', hoy);
+    this.avisar(cosas.length === 1 ? cosas[0] : `${cosas[0]} y ${cosas.length - 1} cosa(s) más`, { texto: 'Ver', alTocar: () => this.irA('miDia') });
   },
 
   async activarAvisos(activar) {
@@ -227,6 +245,25 @@ Orbita.app = {
       </div></div>`;
   },
 
+  // Recordatorios: Órbita crea eventos con aviso en tu Google Calendar (llegan con la app cerrada)
+  bloqueRecordatorios() {
+    const cal = Orbita.calendario;
+    if (!cal || !Orbita.nube) return '';
+    if (!cal.conectado()) return `<div id="zona-recordatorios"><p class="nota" style="margin: 0"><strong>Recordatorios:</strong> conecta Google Calendar y Órbita te avisa de tus pagos, tareas y eventos, aunque la app esté cerrada.</p></div>`;
+    const av = cal.avisos();
+    const fila = (id, titulo, detalle, activo) => `<div class="fila">
+        <div class="fila__texto"><strong>${titulo}</strong><span class="nota">${detalle}</span></div>
+        <button class="interruptor" type="button" role="switch" data-aviso="${id}" aria-checked="${activo}" aria-label="${titulo}"></button></div>`;
+    return `<div id="zona-recordatorios" class="recordatorios">
+      <span class="etiqueta">Recordatorios</span>
+      ${fila('pagos', 'Pagos y deudas', 'El día antes y el mismo día a las 8 a. m.', av.pagos)}
+      ${fila('tareas', 'Tareas con fecha', 'El día antes a las 6 p. m.', av.tareas)}
+      ${fila('eventos', 'Eventos', '1 hora antes (o el día antes si no tiene hora)', av.eventos)}
+      ${cal.copiando() ? fila('clases15', 'Clases', '15 minutos antes de cada clase', av.clases15) : ''}
+      <p class="nota" id="estado-recordatorios" role="status" style="margin: 0">${Orbita.datos.leer('nube-cal-avisos-pendiente', false) && cal.hayAvisos() ? 'Hay cambios sin pasar a Google: se pasan cuando Google esté conectado.' : 'Los avisos te llegan por la app de Google Calendar (tenla con notificaciones activadas).'}</p>
+    </div>`;
+  },
+
   // Spotify en Ajustes (se conecta desde Entretenimiento → Música)
   bloqueSpotify() {
     const S = Orbita.spotify;
@@ -344,6 +381,7 @@ Orbita.app = {
         <section class="ajustes__apartado" aria-labelledby="ap-calendarios">
           <h3 class="ajustes__titulo" id="ap-calendarios">Calendarios</h3>
           ${this.bloqueCalendario()}
+          ${this.bloqueRecordatorios()}
           ${this.bloqueSpotify()}
         </section>
 
@@ -384,7 +422,7 @@ Orbita.app = {
             <button class="interruptor" type="button" role="switch" data-ajuste="ocultarMontos" aria-checked="${v.ocultarMontos}" aria-label="Ocultar montos"></button>
           </div>
           <div class="fila">
-            <div class="fila__texto"><strong>Avisos de pagos</strong><span class="nota">Te avisa de lo que vence hoy o mañana</span></div>
+            <div class="fila__texto"><strong>Avisos de pagos en este celular</strong><span class="nota">Cuando abres la app, te avisa lo que vence hoy o mañana. Para avisos con la app cerrada, usa Recordatorios en Calendarios.</span></div>
             <button class="interruptor" type="button" role="switch" id="avisos-pagos" aria-checked="${v.avisosPagos}" aria-label="Avisos de pagos"></button>
           </div>
           <p class="nota" id="estado-avisos" role="status" style="margin: 0"></p>
@@ -484,6 +522,16 @@ Orbita.app = {
     if (bNuevo) bNuevo.addEventListener('click', () => this.abrirNuevoSemestre());
     const bArch = document.getElementById('ver-archivo');
     if (bArch) bArch.addEventListener('click', () => this.abrirArchivo());
+    document.querySelectorAll('[data-aviso]').forEach((b) => b.addEventListener('click', async () => {
+      const tipo = b.dataset.aviso;
+      const prender = b.getAttribute('aria-checked') !== 'true';
+      const n = document.getElementById('estado-recordatorios');
+      b.setAttribute('aria-checked', String(prender));
+      n.textContent = prender ? 'Creando los recordatorios en Google…' : 'Quitando los recordatorios de Google…';
+      const r = prender ? await Orbita.calendario.activarAvisos(tipo) : await Orbita.calendario.apagarAvisos(tipo);
+      if (r && r.ok === false) { if (prender) { b.setAttribute('aria-checked', 'false'); Orbita.calendario.guardarAvisos({ [tipo]: false }); } n.textContent = r.texto || 'No se pudo.'; return; }
+      n.textContent = prender ? 'Listo: ya están en tu Google Calendar con aviso.' : 'Listo: se quitaron de Google.';
+    }));
     const bCopiar = document.getElementById('copiar-clases');
     if (bCopiar) bCopiar.addEventListener('change', async () => {
       const n = document.getElementById('estado-copiar');
