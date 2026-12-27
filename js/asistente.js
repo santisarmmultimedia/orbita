@@ -67,6 +67,8 @@ window.Orbita = window.Orbita || {};
       (p.despierta || p.duerme) && `Suele levantarse a las ${p.despierta || '?'} y acostarse a las ${p.duerme || '?'}.`,
       p.metasPlata && p.metasPlata.length && `Con su plata quiere: ${l(p.metasPlata)}.`,
       p.topeSemana && `Quiere gastar máximo ${A().dinero(p.topeSemana)} a la semana.`,
+      p.ingresoMonto && p.ingresoCada && `Le llegan ${A().dinero(p.ingresoMonto)} fijos cada ${p.ingresoCada}.`,
+      p.gastoSemana && Object.keys(p.gastoSemana).length && `Dijo que a la semana gasta más o menos: ${Object.entries(p.gastoSemana).map(([k, v]) => `${k} ${A().dinero(v)}`).join(', ')}.`,
       p.pelis && p.pelis.length && `Le gustan en películas y series: ${l(p.pelis)}.`,
       p.libros && p.libros.length && `Le gustan en libros: ${l(p.libros)}.`,
       p.musica && `Música que le gusta: ${p.musica}.`,
@@ -153,6 +155,7 @@ QUÉ PUEDES HACER
 - Dar SUGERENCIAS solo cuando las pida: plan de ahorro, cuánto gastar al día, cómo organizar la semana (usa los huecos libres entre clases y eventos, y propón las tareas con anotar_tarea o bloques con anotar_evento), resúmenes ("¿cómo me fue esta semana?") y recomendaciones de películas, series, libros o música basadas en lo que calificó alto y en su perfil.
 - Para recomendar películas, series o libros, llama recomendar con títulos REALES y exactos (no inventes títulos); la app los busca para mostrar la portada. No recomiendes lo que ya tiene en su lista.
 - Si te pide que recuerdes algo de ella o él (un gusto, una regla, una meta), llama recordar. Usa lo recordado siempre.
+- Si te manda un archivo o foto (un horario, un calendario de parciales, un recibo), léelo con cuidado: por cada clase llama anotar_clase (días, hora de inicio y fin, salón), por cada fecha importante anotar_evento, y por un recibo anotar_gasto. Si una clase tiene horas distintas según el día, llama anotar_clase una vez por cada horario. No repitas clases que ya están en CLASES. Si algo no se lee bien, dilo.
 - No ayudes con contraseñas, números de cuenta o tarjetas: di que eso no se guarda aquí.
 
 FORMATOS
@@ -403,16 +406,70 @@ ${contexto()}`;
     else a.quitar('gastos', id);
   }
 
+  /* ---------- Archivos: PDF y fotos van directo a Gemini; Word (.docx) se abre aquí ---------- */
+
+  const MAX_ARCHIVO = 15 * 1024 * 1024;
+  const TIPOS_OK = /^(application\/pdf|image\/(jpeg|png|webp|heic|heif))$/;
+  const esDocx = (f) => /\.docx$/i.test(f.name) || f.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+  const aBase64 = (archivo) => new Promise((ok, mal) => {
+    const lector = new FileReader();
+    lector.onload = () => ok(String(lector.result).split(',')[1]);
+    lector.onerror = () => mal(new Error('leer'));
+    lector.readAsDataURL(archivo);
+  });
+
+  // Un .docx es un zip: busca "word/document.xml", lo descomprime y saca el texto (con las tablas en filas)
+  async function textoDocx(archivo) {
+    const buf = new Uint8Array(await archivo.arrayBuffer());
+    const dv = new DataView(buf.buffer);
+    let fin = -1;
+    for (let i = buf.length - 22; i >= Math.max(0, buf.length - 66000); i--) { if (dv.getUint32(i, true) === 0x06054b50) { fin = i; break; } }
+    if (fin < 0) throw new Error('docx');
+    let pos = dv.getUint32(fin + 16, true);
+    const total = dv.getUint16(fin + 10, true);
+    for (let k = 0; k < total; k++) {
+      if (dv.getUint32(pos, true) !== 0x02014b50) break;
+      const metodo = dv.getUint16(pos + 10, true), tam = dv.getUint32(pos + 20, true);
+      const largoNombre = dv.getUint16(pos + 28, true), extra = dv.getUint16(pos + 30, true), coment = dv.getUint16(pos + 32, true);
+      const local = dv.getUint32(pos + 42, true);
+      const nombre = new TextDecoder().decode(buf.subarray(pos + 46, pos + 46 + largoNombre));
+      if (nombre === 'word/document.xml') {
+        const inicio = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+        const datos = buf.subarray(inicio, inicio + tam);
+        let xml;
+        if (metodo === 0) xml = new TextDecoder().decode(datos);
+        else xml = await new Response(new Blob([datos]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+        const div = document.createElement('div');
+        return xml.replace(/<w:tab\/>/g, '\t').replace(/<\/w:tc>/g, ' | ').replace(/<\/w:(p|tr)>/g, '\n').replace(/<[^>]+>/g, '')
+          .replace(/&(amp|lt|gt|quot|apos|#\d+);/g, (m) => { div.innerHTML = m; return div.textContent; })
+          .replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 30000);
+      }
+      pos += 46 + largoNombre + extra + coment;
+    }
+    throw new Error('docx');
+  }
+
+  // Convierte el archivo en partes para Gemini
+  async function partesArchivo(archivo) {
+    if (esDocx(archivo)) return [{ text: `Contenido del archivo de Word "${archivo.name}":\n${await textoDocx(archivo)}` }];
+    return [{ inlineData: { mimeType: archivo.type, data: await aBase64(archivo) } }];
+  }
+
   /* ---------- Hablar con Gemini ---------- */
 
   const chat = () => Orbita.datos.leer('nube-asistente-chat', []);
   const guardarChat = (lista) => Orbita.datos.guardar('nube-asistente-chat', lista.slice(-MAX_CHAT));
 
-  async function preguntar(mensaje) {
-    const historial = chat().filter((m) => m.texto).slice(-12).map((m) => ({ role: m.rol === 'yo' ? 'user' : 'model', parts: [{ text: m.texto }] }));
+  async function preguntar(mensaje, archivo) {
+    const historial = chat().filter((m) => m.texto).slice(0, -1).slice(-12).map((m) => ({ role: m.rol === 'yo' ? 'user' : 'model', parts: [{ text: m.texto }] }));
+    const partes = [{ text: mensaje }];
+    if (archivo) {
+      try { partes.push(...await partesArchivo(archivo)); } catch { throw Object.assign(new Error('archivo'), { tipo: 'archivo' }); }
+    }
     const cuerpo = {
       systemInstruction: { parts: [{ text: instrucciones() }] },
-      contents: historial.concat({ role: 'user', parts: [{ text: mensaje }] }),
+      contents: historial.concat({ role: 'user', parts: partes }),
       tools: [{ functionDeclarations: FUNCIONES() }],
       generationConfig: { temperature: 0.4, maxOutputTokens: 2048 }
     };
@@ -450,6 +507,7 @@ ${contexto()}`;
     llave: 'La llave de Gemini no funciona. Revísala en Ajustes → Asistente.',
     limite: 'Llegaste al límite gratis de Gemini por ahora. Intenta en un rato (el límite diario se reinicia a las 3 a. m.).',
     red: 'No hay internet. Intenta de nuevo cuando tengas conexión.',
+    archivo: 'No pude abrir ese archivo. Si es Word, guárdalo como .docx o PDF e inténtalo otra vez.',
     otro: 'Gemini no respondió bien. Intenta de nuevo.'
   };
 
@@ -520,6 +578,30 @@ ${contexto()}`;
     ayuda: ['Organizar mi tiempo', 'Mi plata', 'Recomendaciones', 'Estudiar', 'Recordarme cosas']
   };
 
+  const GASTOS_SEMANA = [['transporte', 'Transporte'], ['comida', 'Comida'], ['salidas', 'Salidas'], ['otros', 'Otros']];
+  const numDe = (v) => { const n = parseInt(String(v || '').replace(/\D/g, ''), 10); return Number.isFinite(n) ? n : 0; };
+
+  // Filas que se agregan: una deuda (nombre, cuánto, cuándo, cada mes) o una meta (nombre, precio, ya ahorrado)
+  function filaTest(tipo, k) {
+    const hoy = A().fecha();
+    return tipo === 'deuda'
+      ? `<div class="asis-fila" data-fila="deuda">
+          <label class="campo"><span class="campo__texto">¿Qué es?</span><input class="entrada" name="d_nombre_${k}" maxlength="40" placeholder="Plan del celular"></label>
+          <div class="horario__horas">
+            <label class="campo"><span class="campo__texto">¿Cuánto?</span><input class="entrada" name="d_monto_${k}" inputmode="numeric" data-plata placeholder="$ 0"></label>
+            <label class="campo"><span class="campo__texto">¿Para cuándo?</span><input class="entrada" type="date" name="d_fecha_${k}" min="${hoy}" value="${hoy}"></label>
+          </div>
+          <label class="campo campo--fila"><input type="checkbox" class="casilla" name="d_mensual_${k}"><span class="campo__texto">Se paga cada mes</span></label>
+          <button class="boton boton--texto" type="button" data-quitar-fila>Quitar</button></div>`
+      : `<div class="asis-fila" data-fila="meta">
+          <label class="campo"><span class="campo__texto">¿Para qué ahorras?</span><input class="entrada" name="m_nombre_${k}" maxlength="40" placeholder="Audífonos"></label>
+          <div class="horario__horas">
+            <label class="campo"><span class="campo__texto">¿Cuánto cuesta?</span><input class="entrada" name="m_precio_${k}" inputmode="numeric" data-plata placeholder="$ 0"></label>
+            <label class="campo"><span class="campo__texto">Ya tengo ahorrado</span><input class="entrada" name="m_ahorrado_${k}" inputmode="numeric" data-plata placeholder="$ 0"></label>
+          </div>
+          <button class="boton boton--texto" type="button" data-quitar-fila>Quitar</button></div>`;
+  }
+
   function chipsTest(id, opciones, elegidos, unico) {
     const lista = opciones.map((o) => (Array.isArray(o) ? o : [o, o]));
     return `<div class="chips" role="group" data-test="${id}" ${unico ? 'data-unico' : ''}>${lista.map(([v, n]) =>
@@ -541,13 +623,26 @@ ${contexto()}`;
           <label class="campo"><span class="campo__texto">Te levantas a las</span><input class="entrada" type="time" name="despierta" value="${esc(p.despierta || '')}"></label>
           <label class="campo"><span class="campo__texto">Te acuestas a las</span><input class="entrada" type="time" name="duerme" value="${esc(p.duerme || '')}"></label>
         </div>
+        <h3 class="asis-test__titulo">Tu plata</h3>
+        ${A().totalCuentas() > 0
+          ? `<p class="nota" style="margin: 0">Ya tienes ${A().dinero(A().totalCuentas())} anotado en tus bolsillos.</p>`
+          : `<label class="campo"><span class="campo__texto">¿Cuánta plata tienes ahora? (sumando todo)</span><input class="entrada" name="dinero" inputmode="numeric" data-plata placeholder="$ 0"></label>`}
+        <div class="horario__horas">
+          <label class="campo"><span class="campo__texto">Te llega fijo (mesada, sueldo…)</span><input class="entrada" name="ingresoMonto" inputmode="numeric" data-plata value="${p.ingresoMonto ? A().dineroCampo(p.ingresoMonto) : ''}" placeholder="$ 0"></label>
+          <label class="campo"><span class="campo__texto">¿Cada cuánto?</span><select class="entrada" name="ingresoCada">${[['', 'No tengo fijo'], ['semana', 'Cada semana'], ['quincena', 'Cada quincena'], ['mes', 'Cada mes']].map(([v, n]) => `<option value="${v}" ${p.ingresoCada === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        </div>
+        ${grupo('Deudas o pagos que tienes', `${A().todos('pagos').length ? `<span class="nota">Ya tienes: ${A().todos('pagos').map((x) => esc(x.nombre)).join(', ')}.</span>` : ''}<div class="asis-filas" data-filas="deuda"></div><button class="boton" type="button" data-mas="deuda">+ Agregar deuda o pago</button>`, 'Ej: celular cada mes, tarjeta, préstamo a un amigo.')}
+        ${grupo('Metas de ahorro', `${A().todos('metas').length ? `<span class="nota">Ya tienes: ${A().todos('metas').map((x) => esc(x.nombre)).join(', ')}.</span>` : ''}<div class="asis-filas" data-filas="meta"></div><button class="boton" type="button" data-mas="meta">+ Agregar meta</button>`, 'Algo que quieres comprar o para lo que ahorras.')}
+        ${grupo('¿Cuánto gastas más o menos a la semana?', `<div class="asis-gastos">${GASTOS_SEMANA.map(([id, n]) => `<label class="campo"><span class="campo__texto">${n}</span><input class="entrada" name="gs_${id}" inputmode="numeric" data-plata value="${p.gastoSemana && p.gastoSemana[id] ? A().dineroCampo(p.gastoSemana[id]) : ''}" placeholder="$ 0"></label>`).join('')}</div>`)}
+        <label class="campo"><span class="campo__texto">Máximo que quieres gastar a la semana (opcional)</span><input class="entrada" name="topeSemana" inputmode="numeric" data-plata value="${p.topeSemana ? A().dineroCampo(p.topeSemana) : ''}" placeholder="$ 100.000"></label>
         ${grupo('Con tu plata quieres…', chipsTest('metasPlata', OPCIONES.metasPlata, p.metasPlata))}
-        <label class="campo"><span class="campo__texto">Máximo que quieres gastar a la semana (opcional)</span><input class="entrada" name="topeSemana" inputmode="numeric" value="${p.topeSemana ? A().dineroCampo(p.topeSemana) : ''}" placeholder="$ 100.000"></label>
+        <h3 class="asis-test__titulo">Tus gustos</h3>
         ${grupo('Películas y series que te gustan', chipsTest('pelis', OPCIONES.pelis, p.pelis))}
         ${grupo('Libros que te gustan', chipsTest('libros', OPCIONES.libros, p.libros))}
         <label class="campo"><span class="campo__texto">Música que te gusta (artistas o géneros)</span><input class="entrada" name="musica" maxlength="120" value="${esc(p.musica || '')}" placeholder="Milo J, Morat, reguetón…"></label>
         ${grupo('¿En qué quieres que te ayude más?', chipsTest('ayuda', OPCIONES.ayuda, p.ayuda))}
         <label class="campo"><span class="campo__texto">Algo más que deba saber (opcional)</span><textarea class="entrada" name="otro" rows="2" maxlength="300" placeholder="Ej: trabajo los fines de semana">${esc(p.otro || '')}</textarea></label>
+        <p class="formulario__error" role="alert" hidden></p>
         <button class="boton boton--principal" type="submit">${editando ? 'Guardar' : 'Listo'}</button>
         ${editando ? '' : '<button class="boton boton--texto" type="button" data-saltar>Saltar por ahora</button>'}
       </form>`;
@@ -560,21 +655,68 @@ ${contexto()}`;
       b.setAttribute('aria-pressed', String(!activo || g.hasAttribute('data-unico')));
     }));
     const tope = form.elements.topeSemana;
-    tope.addEventListener('input', () => { const n = parseInt(tope.value.replace(/\D/g, ''), 10); tope.value = Number.isFinite(n) ? A().dineroCampo(n) : ''; });
+    // Campos de plata: se escriben con puntos ($ 20.000)
+    form.addEventListener('input', (e) => {
+      if (!e.target.matches('[data-plata]')) return;
+      const n = numDe(e.target.value);
+      e.target.value = n ? A().dineroCampo(n) : '';
+    });
+    let filas = 0;
+    form.querySelectorAll('[data-mas]').forEach((b) => b.addEventListener('click', () => {
+      const caja = form.querySelector(`[data-filas="${b.dataset.mas}"]`);
+      caja.insertAdjacentHTML('beforeend', filaTest(b.dataset.mas, filas++));
+      caja.lastElementChild.querySelector('input').focus();
+    }));
+    form.addEventListener('click', (e) => { const q = e.target.closest('[data-quitar-fila]'); if (q) q.closest('.asis-fila').remove(); });
     const saltar = form.querySelector('[data-saltar]');
     if (saltar) saltar.addEventListener('click', () => { Orbita.datos.guardar('nube-asistente-test-saltado', true); pintar(zona); });
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const elegidos = (id) => [...form.querySelectorAll(`[data-test="${id}"] [aria-pressed="true"]`)].map((b) => b.dataset.valor);
       const txt = (k, n) => form.elements[k].value.replace(/\s+/g, ' ').trim().slice(0, n);
-      const n = parseInt(tope.value.replace(/\D/g, ''), 10);
+      const error = form.querySelector('.formulario__error');
+      // Deudas y metas que escribiste (las incompletas se ignoran)
+      const deudas = [...form.querySelectorAll('[data-fila="deuda"]')].map((f) => {
+        const v = (n) => f.querySelector(`[name^="d_${n}_"]`);
+        return { nombre: v('nombre').value.trim().slice(0, 40), monto: numDe(v('monto').value), fecha: v('fecha').value, mensual: v('mensual').checked };
+      }).filter((d) => d.nombre && d.monto && /^\d{4}-\d{2}-\d{2}$/.test(d.fecha));
+      const metasNuevas = [...form.querySelectorAll('[data-fila="meta"]')].map((f) => {
+        const v = (n) => f.querySelector(`[name^="m_${n}_"]`);
+        const precio = numDe(v('precio').value);
+        return { tipo: 'ahorro', nombre: v('nombre').value.trim().slice(0, 40), precio, ahorrado: Math.min(numDe(v('ahorrado').value), precio) };
+      }).filter((m) => m.nombre && m.precio);
+      const dinero = form.elements.dinero ? numDe(form.elements.dinero.value) : 0;
+      const yaAhorrado = metasNuevas.reduce((a, m) => a + m.ahorrado, 0);
+      if (yaAhorrado > dinero && form.elements.dinero) {
+        error.textContent = `Lo que ya tienes ahorrado para tus metas (${A().dineroCampo(yaAhorrado)}) debe estar dentro de la plata que tienes ahora.`;
+        error.hidden = false; return;
+      }
+      const gastoSemana = {};
+      GASTOS_SEMANA.forEach(([id]) => { const v = numDe(form.elements['gs_' + id].value); if (v) gastoSemana[id] = v; });
+      const n = numDe(tope.value);
       Orbita.datos.guardar('asistente-perfil', {
         nombre: txt('nombre', 30), trato: elegidos('trato')[0] || '', respuestas: elegidos('respuestas')[0] || '',
         dedica: elegidos('dedica'), carrera: txt('carrera', 60), despierta: form.elements.despierta.value, duerme: form.elements.duerme.value,
-        metasPlata: elegidos('metasPlata'), topeSemana: Number.isFinite(n) ? n : 0, pelis: elegidos('pelis'), libros: elegidos('libros'),
+        metasPlata: elegidos('metasPlata'), topeSemana: n, ingresoMonto: numDe(form.elements.ingresoMonto.value), ingresoCada: form.elements.ingresoCada.value, gastoSemana,
+        pelis: elegidos('pelis'), libros: elegidos('libros'),
         musica: txt('musica', 120), ayuda: elegidos('ayuda'), otro: txt('otro', 300), fecha: A().fecha()
       });
-      if (editando) { Orbita.app.cerrarHoja(); Orbita.app.avisar('Listo, ya lo tengo en cuenta'); return; }
+      // Primero pagos y metas (así el reparto de la plata ya los tiene en cuenta), luego la plata
+      const a = A();
+      deudas.forEach((d) => a.agregar('pagos', d));
+      metasNuevas.forEach((m) => a.agregar('metas', Object.assign({}, m, { fecha: '' })));
+      if (dinero) {
+        const resto = dinero - yaAhorrado;
+        if (resto > 0) a.registrarIngreso({ monto: resto, de: 'Lo que ya tenía', yaTenia: true }, a.analizar(resto, { yaTenia: true }));
+        if (yaAhorrado) {
+          const b = a.bolsillos(); b.metas = (b.metas || 0) + yaAhorrado; a.guardarBolsillos(b);
+          a.anotar('entro', 'Ya ahorrado para tus metas', yaAhorrado, { metas: yaAhorrado });
+        }
+      }
+      if (deudas.length || metasNuevas.length || dinero) window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'todo' } }));
+      const hechos = [dinero && `repartí ${a.dineroCampo(dinero)} en tus bolsillos`, deudas.length && `anoté ${deudas.length} pago(s)`, metasNuevas.length && `creé ${metasNuevas.length} meta(s)`].filter(Boolean);
+      if (editando) { Orbita.app.cerrarHoja(); Orbita.app.avisar(hechos.length ? 'Listo: ' + hechos.join(', ') : 'Listo, ya lo tengo en cuenta'); return; }
+      if (hechos.length) Orbita.app.avisar('Listo: ' + hechos.join(', '));
       pintar(zona);
     });
   }
@@ -601,7 +743,10 @@ ${contexto()}`;
         ${lista.length ? lista.map(burbuja).join('') : `<li class="asis-msg asis-msg--ia"><p>Hola${perfil() && perfil().nombre ? ', ' + esc(perfil().nombre) : ''}. Puedo anotar, cambiar o borrar gastos, tareas, eventos, deudas, metas, clases, películas, series y libros; responderte sobre tu agenda y tu plata, y darte sugerencias cuando me las pidas. ¿Qué necesitas?</p></li>`}
       </ol>
       ${lista.length ? '' : `<div class="chips">${SUGERENCIAS.map((s) => `<button class="chip" type="button" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div>`}
+      <div class="asis-adjunto" id="asis-adjunto" hidden></div>
       <form class="asis-escribir" id="asis-escribir" novalidate>
+        <input type="file" id="asis-archivo" accept=".pdf,.docx,application/pdf,image/*" hidden>
+        <button class="boton boton--redondo asis-clip" type="button" id="asis-clip" aria-label="Adjuntar horario o archivo (PDF, Word o foto)">${Orbita.icono('clip', 20)}</button>
         <label class="sr-only" for="asis-texto">Escríbele al asistente</label>
         <textarea class="entrada" id="asis-texto" rows="1" maxlength="600" enterkeyhint="send" placeholder="Escribe aquí…"></textarea>
         <button class="boton boton--principal boton--redondo" type="button" id="asis-enviar" aria-label="Enviar">${Orbita.icono('entra', 20)}</button>
@@ -612,6 +757,29 @@ ${contexto()}`;
     bajar();
     const form = zona.querySelector('#asis-escribir');
     const area = form.querySelector('textarea');
+    // Adjuntar: PDF, Word (.docx) o foto
+    const entradaArchivo = zona.querySelector('#asis-archivo');
+    const cajaAdjunto = zona.querySelector('#asis-adjunto');
+    const mostrarAdjunto = () => {
+      const f = zona._archivo;
+      cajaAdjunto.hidden = !f;
+      cajaAdjunto.innerHTML = f ? `<span>${Orbita.icono('clip', 16)} ${esc(f.name)}</span><button class="boton boton--texto" type="button" id="asis-quitar-archivo" aria-label="Quitar archivo">Quitar</button>` : '';
+      if (f) cajaAdjunto.querySelector('#asis-quitar-archivo').addEventListener('click', () => { zona._archivo = null; mostrarAdjunto(); });
+    };
+    mostrarAdjunto();
+    const bClip = zona.querySelector('#asis-clip');
+    bClip.addEventListener('pointerdown', (e) => e.preventDefault());
+    bClip.addEventListener('click', () => entradaArchivo.click());
+    entradaArchivo.addEventListener('change', () => {
+      const f = entradaArchivo.files[0];
+      entradaArchivo.value = '';
+      if (!f) return;
+      if (f.size > MAX_ARCHIVO) { Orbita.app.avisar('El archivo es muy pesado (máximo 15 MB).'); return; }
+      if (!esDocx(f) && !TIPOS_OK.test(f.type)) { Orbita.app.avisar('Ese tipo de archivo no lo puedo leer. Usa PDF, Word (.docx) o una foto.'); return; }
+      zona._archivo = f;
+      mostrarAdjunto();
+      area.focus();
+    });
     const mandar = () => enviar(zona, area.value);
     area.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); mandar(); } });
     // Teclado de Android: la tecla "Enviar" llega como salto de línea
@@ -656,11 +824,14 @@ ${contexto()}`;
 
   let ocupado = false;
   async function enviar(zona, mensaje) {
+    const archivo = zona._archivo || null;
     mensaje = String(mensaje || '').trim().slice(0, 600);
-    if (!mensaje || ocupado) return;
+    if ((!mensaje && !archivo) || ocupado) return;
+    if (!mensaje) mensaje = 'Te mando este archivo. Léelo y propón lo que deba anotar (por ejemplo mis clases con sus días, horas y salón, eventos o gastos).';
     ocupado = true;
+    zona._archivo = null;
     const lista = chat();
-    lista.push({ rol: 'yo', texto: mensaje });
+    lista.push({ rol: 'yo', texto: archivo ? `${mensaje}\n[Archivo: ${archivo.name}]` : mensaje });
     guardarChat(lista);
     pintar(zona);
     const foco = () => { const t = zona.querySelector('#asis-texto'); if (t) t.focus(); }; // el teclado se queda abierto
@@ -672,7 +843,7 @@ ${contexto()}`;
     boton.disabled = true;
     let respuesta;
     try {
-      const r = await preguntar(mensaje);
+      const r = await preguntar(mensaje, archivo);
       const resumen = r.propuestas.length ? `Te propongo: ${r.propuestas.map((p) => resumenPropuesta(p).titulo.toLowerCase() + ' "' + resumenPropuesta(p).lineas[0] + '"').join(', ')}.` : '';
       const nada = r.llamadas && !r.propuestas.length ? 'No encontré eso en tus datos (o no lo pude buscar). ¿Me das más detalles?' : '';
       respuesta = { rol: 'ia', texto: r.texto || resumen || nada || 'No entendí bien. ¿Me lo dices de otra forma?', propuestas: r.propuestas };

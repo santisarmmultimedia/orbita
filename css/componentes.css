@@ -966,3 +966,13 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 .asis-notas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .asis-notas li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 12px; background: var(--superficie); border: 1px solid var(--borde); }
 .asis-notas li span { overflow-wrap: anywhere; }
+/* Asistente: adjuntar archivo y test con plata */
+.asis-clip { flex: none; background: var(--superficie); border: 1px solid var(--borde); color: var(--texto); }
+.asis-adjunto { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 6px 6px 12px; border-radius: 14px; background: var(--superficie); border: 1px dashed var(--borde); font-weight: 700; font-size: .875rem; }
+.asis-adjunto span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asis-adjunto[hidden] { display: none; }
+.asis-test__titulo { margin: 8px 0 0; font-size: 1.125rem; }
+.asis-filas { display: grid; gap: 10px; }
+.asis-fila { display: grid; gap: 8px; padding: 12px; border-radius: 16px; background: var(--superficie); border: 1px solid var(--borde); }
+.asis-fila .boton--texto { justify-self: start; }
+.asis-gastos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
