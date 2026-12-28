@@ -1023,3 +1023,7 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 .widget-pasos { margin: 0 0 14px; padding-left: 1.25rem; display: grid; gap: 10px; line-height: 1.45; }
 .widget-pasos li::marker { color: var(--acento); font-weight: 700; }
 .widget-texto { min-height: 160px; font-family: ui-monospace, monospace; font-size: 0.75rem; margin-top: 8px; }
+
+/* ---------- Versión al final de Ajustes ---------- */
+.ajustes__version { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 8px 0 4px; font-size: 0.75rem; font-weight: 600; color: var(--texto-suave); }
+.ajustes__version svg { color: var(--acento); }

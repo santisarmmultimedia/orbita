@@ -456,6 +456,7 @@ Orbita.app = {
           : `<button class="boton" type="button" disabled>Cerrar sesión</button>
             <p class="nota ajustes__pronto">No has iniciado sesión: todo se guarda solo en este dispositivo.</p>`}
         </section>
+        <p class="ajustes__version">${Orbita.icono('chispa', 14)} Órbita v${Orbita.VERSION} · hecha por SantiSarm</p>
       </div>`;
 
     const zona = document.getElementById('contenido-ajustes');

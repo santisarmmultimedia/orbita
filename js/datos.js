@@ -3,6 +3,7 @@
    Todo se guarda bajo el nombre "orbita:<clave>". */
 
 window.Orbita = window.Orbita || {};
+Orbita.VERSION = '1.0';
 
 Orbita.datos = {
   leer(clave, porDefecto) {
