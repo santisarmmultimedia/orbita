@@ -617,7 +617,7 @@ Orbita.app = {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       // Las llaves privadas (Gemini, Spotify, Google Calendar) y el chat no van en la copia
-      const privada = /^orbita:(nube-(gemini-llave|spotify|cal-token|asistente-chat)|widget-codigo)/.test(k);
+      const privada = /^orbita:(nube-|widget-codigo)/.test(k); // lo de este celular (llaves, sesión, chat) no va
       if (k.startsWith('orbita:') && !privada) datos[k] = localStorage.getItem(k);
     }
     const copia = { app: 'orbita', version: 1, fecha: new Date().toISOString(), datos };
@@ -653,8 +653,9 @@ Orbita.app = {
       boton.classList.add('boton--peligro');
       boton.onclick = (ev) => {
         ev.stopImmediatePropagation();
-        Object.keys(localStorage).filter((k) => k.startsWith('orbita:')).forEach((k) => localStorage.removeItem(k));
-        Object.entries(copia.datos).forEach(([k, v]) => { if (k.startsWith('orbita:')) localStorage.setItem(k, v); });
+        // Lo que es solo de este celular (llaves, sesión) se queda
+        Object.keys(localStorage).filter((k) => k.startsWith('orbita:') && !k.startsWith('orbita:nube-') && k !== 'orbita:widget-codigo').forEach((k) => localStorage.removeItem(k));
+        Object.entries(copia.datos).forEach(([k, v]) => { if (k.startsWith('orbita:') && !k.startsWith('orbita:nube-')) localStorage.setItem(k, v); });
         location.reload();
       };
     });

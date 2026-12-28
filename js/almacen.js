@@ -375,9 +375,15 @@ Orbita.almacen = {
     Orbita.datos.guardar('c:pagados', this.todos('pagados').concat({ id: Date.now().toString(36), nombre: pago.nombre, monto: pago.monto, vencia: pago.fecha, fecha: this.fecha() }));
     this.registrarGasto({ descripcion: pago.nombre, monto: pago.monto, categoria: 'pagos', fecha: this.fecha(), deUnPago: true });
     if (pago.mensual) {
+      // Mismo día el otro mes; si ese mes no lo tiene (31 de febrero), el último día. Recuerda el día original.
       const d = this.aFecha(pago.fecha);
+      const ultimoDe = (x) => new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate();
+      // diaMes solo vale si la fecha actual salió de él (si cambiaste la fecha a mano, manda la nueva)
+      const dia = pago.diaMes && d.getDate() === Math.min(pago.diaMes, ultimoDe(d)) ? pago.diaMes : d.getDate();
+      d.setDate(1);
       d.setMonth(d.getMonth() + 1);
-      this.actualizar('pagos', id, { fecha: this.fecha(d) });
+      d.setDate(Math.min(dia, ultimoDe(d)));
+      this.actualizar('pagos', id, { fecha: this.fecha(d), diaMes: dia });
     } else {
       this.quitar('pagos', id);
     }
