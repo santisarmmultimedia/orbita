@@ -296,6 +296,7 @@ const recuperar = (correo) => conCorreo(() => sendPasswordResetEmail(auth, corre
 
 // borrarAqui: además borra los datos de este dispositivo (quedan en la nube)
 async function salir(borrarAqui) {
+  if (O.widget) await O.widget.desconectar(); // el widget era de esa cuenta
   await subirPendientes();
   if (estado.dejarDeEscuchar) estado.dejarDeEscuchar();
   estado.dejarDeEscuchar = null;
