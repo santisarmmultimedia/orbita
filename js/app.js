@@ -390,6 +390,11 @@ Orbita.app = {
           ${Orbita.asistente.bloqueAjustes()}
         </section>
 
+        <section class="ajustes__apartado" aria-labelledby="ap-widget">
+          <h3 class="ajustes__titulo" id="ap-widget">Widget del iPhone</h3>
+          ${Orbita.widget.bloqueAjustes()}
+        </section>
+
         <section class="ajustes__apartado" aria-labelledby="ap-semestre">
           <h3 class="ajustes__titulo" id="ap-semestre">Clases y semestre</h3>
           ${this.bloqueSemestre()}
@@ -511,6 +516,7 @@ Orbita.app = {
       this.dibujarAjustes();
     });
     Orbita.asistente.conectarAjustes(() => this.dibujarAjustes());
+    Orbita.widget.conectarAjustes(() => this.dibujarAjustes());
     const bSpo = document.getElementById('quitar-spotify');
     if (bSpo) bSpo.addEventListener('click', () => { Orbita.spotify.desconectar(); this.dibujarAjustes(); this.avisar('Spotify desconectado'); });
     const bQuitar = document.getElementById('quitar-calendario');
@@ -611,7 +617,7 @@ Orbita.app = {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       // Las llaves privadas (Gemini, Spotify, Google Calendar) y el chat no van en la copia
-      const privada = /^orbita:nube-(gemini-llave|spotify|cal-token|asistente-chat)/.test(k);
+      const privada = /^orbita:(nube-(gemini-llave|spotify|cal-token|asistente-chat)|widget-codigo)/.test(k);
       if (k.startsWith('orbita:') && !privada) datos[k] = localStorage.getItem(k);
     }
     const copia = { app: 'orbita', version: 1, fecha: new Date().toISOString(), datos };

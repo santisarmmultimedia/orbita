@@ -107,6 +107,18 @@ function marcar(clave) {
   if (estado.usuario) programarSubida();
 }
 
+/* ---------- Widget del iPhone: resumen público por código ---------- */
+
+async function subirWidget(codigo, datos) {
+  if (!estado.usuario) throw new Error('sin-sesion');
+  await setDoc(doc(db, 'widgets', codigo), { uid: estado.usuario.uid, datos, act: Date.now() });
+}
+
+async function borrarWidget(codigo) {
+  if (!estado.usuario) return;
+  await deleteDoc(doc(db, 'widgets', codigo));
+}
+
 /* ---------- Bajar ---------- */
 
 let redibujo = null;
@@ -320,6 +332,6 @@ window.addEventListener('online', () => { estado.error = null; subirPendientes()
 O.nube = {
   get usuario() { return estado.usuario; },
   get estado() { return estado; },
-  entrar, entrarCorreo, crearCuenta, recuperar, salir, marcar, subirAhora: subirPendientes, conectarCalendario
+  entrar, entrarCorreo, crearCuenta, recuperar, salir, marcar, subirAhora: subirPendientes, conectarCalendario, subirWidget, borrarWidget
 };
 avisarCambio();

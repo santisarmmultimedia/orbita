@@ -1017,3 +1017,9 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
   .b .b__acciones .b__accion + .b__accion { display: none; }
 }
 .b__acciones .b__accion:first-child { flex: 0 1 auto; min-width: 64px; } /* un botón con texto largo se acorta con "…" */
+
+/* ---------- Widget del iPhone (Ajustes) ---------- */
+#zona-widget { display: grid; gap: 8px; }
+.widget-pasos { margin: 0 0 14px; padding-left: 1.25rem; display: grid; gap: 10px; line-height: 1.45; }
+.widget-pasos li::marker { color: var(--acento); font-weight: 700; }
+.widget-texto { min-height: 160px; font-family: ui-monospace, monospace; font-size: 0.75rem; margin-top: 8px; }
