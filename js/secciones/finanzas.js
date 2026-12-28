@@ -560,12 +560,15 @@ Orbita.secciones = Orbita.secciones || {};
     return `<button class="boton boton--pastilla" type="button" data-volver>‹ Volver</button>
       <h4 class="mov__dia">Cuánto va a cada bolsillo cuando llega dinero</h4>
       <p class="nota" style="margin: 0">Después del ahorro obligatorio y los pagos. Transporte y Salidas usan este % mientras la app aprende cuánto gastas. Lo que sobra va a Libre.</p>
-      ${campoPct('transporte', 'Transporte', r.transporte)}
-      ${campoPct('salidas', 'Salidas', r.salidas)}
+      ${A.tieneBolsillo('transporte') ? campoPct('transporte', 'Transporte', r.transporte) : ''}
+      ${A.tieneBolsillo('salidas') ? campoPct('salidas', 'Salidas', r.salidas) : ''}
       ${campoPct('metas', 'Metas (si tienes)', r.metas)}
       ${propios.map((x) => `<div class="ajustar__propio">${campoPct(x.id, esc(x.nombre), x.pct || 0)}<button class="boton boton--pastilla" type="button" data-quitar-bolsillo="${x.id}" aria-label="Quitar ${esc(x.nombre)}">Quitar</button></div>`).join('')}
       <form class="chips__nuevo" id="nuevo-bolsillo"><input class="entrada" name="nombre" autocomplete="off" placeholder="Nuevo bolsillo (ej. Comida)"><button class="boton" type="submit">Agregar</button></form>
       <p class="nota" style="margin: 0">Si le pones el nombre de una categoría (ej. Comida), esos gastos salen de ese bolsillo.</p>
+      <h4 class="mov__dia">Bolsillos sugeridos</h4>
+      ${A.OCULTABLES.map((id) => `<div class="fila"><div class="fila__texto"><strong>${id === 'transporte' ? 'Transporte' : 'Salidas'}</strong><span class="nota">${id === 'transporte' ? 'Gasolina, bus, taxi' : 'Planes, comer afuera'}. Si lo quitas, su plata pasa a Libre.</span></div>
+        <button class="interruptor" type="button" role="switch" data-sugerido="${id}" aria-checked="${A.tieneBolsillo(id)}" aria-label="Bolsillo ${id === 'transporte' ? 'Transporte' : 'Salidas'}"></button></div>`).join('')}
       <p class="formulario__error" id="error-ajustar" role="alert" hidden></p>
       <h4 class="mov__dia">Colchón del ahorro</h4>
       <p class="nota" style="margin: 0">Lo mínimo que no se toca. Lo que tengas de ahorro por encima del colchón te lo sugiero para metas o deudas.</p>
@@ -580,6 +583,12 @@ Orbita.secciones = Orbita.secciones || {};
     caja.querySelectorAll('[data-quitar-bolsillo]').forEach((b) => b.addEventListener('click', () => {
       if (!b.dataset.seguro) { b.dataset.seguro = '1'; b.textContent = '¿Seguro?'; return; }
       A.quitarBolsillo(b.dataset.quitarBolsillo);
+      pintarDinero();
+    }));
+    caja.querySelectorAll('[data-sugerido]').forEach((b) => b.addEventListener('click', () => {
+      const id = b.dataset.sugerido;
+      A.ocultarBolsillo(id, A.tieneBolsillo(id));
+      Orbita.app.avisar(A.tieneBolsillo(id) ? 'Bolsillo agregado' : 'Bolsillo quitado: su plata pasó a Libre');
       pintarDinero();
     }));
     caja.querySelector('#nuevo-bolsillo').addEventListener('submit', (e) => {
@@ -599,7 +608,8 @@ Orbita.secciones = Orbita.secciones || {};
       if (total > 90) {
         const error = caja.querySelector('#error-ajustar'); error.textContent = `Suman ${total} %: deja algo para Libre (máximo 90 %).`; error.hidden = false; return;
       }
-      A.guardarReparto({ transporte: valores.transporte, salidas: valores.salidas, metas: valores.metas });
+      const r0 = A.reparto();
+      A.guardarReparto({ transporte: valores.transporte ?? r0.transporte, salidas: valores.salidas ?? r0.salidas, metas: valores.metas });
       A.BOLSILLOS.filter((x) => x.propio).forEach((x) => A.cambiarPctBolsillo(x.id, valores[x.id]));
       const n = colchon.value.replace(/\D/g, '');
       A.guardarColchon(n ? Number(n) : null);

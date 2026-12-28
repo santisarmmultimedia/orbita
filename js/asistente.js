@@ -66,6 +66,7 @@ window.Orbita = window.Orbita || {};
       p.dedica && `Se dedica a: ${l(p.dedica)}${p.carrera ? ' (' + p.carrera + ')' : ''}.`,
       (p.despierta || p.duerme) && `Suele levantarse a las ${p.despierta || '?'} y acostarse a las ${p.duerme || '?'}.`,
       p.metasPlata && p.metasPlata.length && `Con su plata quiere: ${l(p.metasPlata)}.`,
+      p.repartoTexto && `Así reparte hoy su plata: ${p.repartoTexto}`,
       p.topeSemana && `Quiere gastar máximo ${A().dinero(p.topeSemana)} a la semana.`,
       p.ingresoMonto && p.ingresoCada && `Le llegan ${A().dinero(p.ingresoMonto)} fijos cada ${p.ingresoCada}.`,
       p.gastoSemana && Object.keys(p.gastoSemana).length && `Dijo que a la semana gasta más o menos: ${Object.entries(p.gastoSemana).map(([k, v]) => `${k} ${A().dinero(v)}`).join(', ')}.`,
@@ -578,12 +579,21 @@ ${contexto()}`;
     ayuda: ['Organizar mi tiempo', 'Mi plata', 'Recomendaciones', 'Estudiar', 'Recordarme cosas']
   };
 
-  const GASTOS_SEMANA = [['transporte', 'Transporte'], ['comida', 'Comida'], ['salidas', 'Salidas'], ['otros', 'Otros']];
+  const GASTOS_SEMANA = [['transporte', 'Transporte (gasolina, bus)'], ['comida', 'Comida'], ['salidas', 'Salidas'], ['otros', 'Otros']];
   const numDe = (v) => { const n = parseInt(String(v || '').replace(/\D/g, ''), 10); return Number.isFinite(n) ? n : 0; };
 
   // Filas que se agregan: una deuda (nombre, cuánto, cuándo, cada mes) o una meta (nombre, precio, ya ahorrado)
   function filaTest(tipo, k) {
     const hoy = A().fecha();
+    if (tipo === 'bolsillo') {
+      return `<div class="asis-fila" data-fila="bolsillo">
+          <div class="horario__horas">
+            <label class="campo"><span class="campo__texto">Bolsillo</span><input class="entrada" name="b_nombre_${k}" maxlength="24" placeholder="Ropa"></label>
+            <label class="campo"><span class="campo__texto">¿Cuánto a la semana?</span><input class="entrada" name="b_semana_${k}" inputmode="numeric" data-plata placeholder="$ 0"></label>
+          </div>
+          <p class="asis-evalua" data-evalua aria-live="polite"></p>
+          <button class="boton boton--texto" type="button" data-quitar-fila>Quitar</button></div>`;
+    }
     return tipo === 'deuda'
       ? `<div class="asis-fila" data-fila="deuda">
           <label class="campo"><span class="campo__texto">¿Qué es?</span><input class="entrada" name="d_nombre_${k}" maxlength="40" placeholder="Plan del celular"></label>
@@ -634,6 +644,13 @@ ${contexto()}`;
         ${grupo('Deudas o pagos que tienes', `${A().todos('pagos').length ? `<span class="nota">Ya tienes: ${A().todos('pagos').map((x) => esc(x.nombre)).join(', ')}.</span>` : ''}<div class="asis-filas" data-filas="deuda"></div><button class="boton" type="button" data-mas="deuda">+ Agregar deuda o pago</button>`, 'Ej: celular cada mes, tarjeta, préstamo a un amigo.')}
         ${grupo('Metas de ahorro', `${A().todos('metas').length ? `<span class="nota">Ya tienes: ${A().todos('metas').map((x) => esc(x.nombre)).join(', ')}.</span>` : ''}<div class="asis-filas" data-filas="meta"></div><button class="boton" type="button" data-mas="meta">+ Agregar meta</button>`, 'Algo que quieres comprar o para lo que ahorras.')}
         ${grupo('¿Cuánto gastas más o menos a la semana?', `<div class="asis-gastos">${GASTOS_SEMANA.map(([id, n]) => `<label class="campo"><span class="campo__texto">${n}</span><input class="entrada" name="gs_${id}" inputmode="numeric" data-plata value="${p.gastoSemana && p.gastoSemana[id] ? A().dineroCampo(p.gastoSemana[id]) : ''}" placeholder="$ 0"></label>`).join('')}</div>`)}
+        <label class="campo"><span class="campo__texto">Cuéntame cómo repartes hoy tu plata (opcional)</span><textarea class="entrada" name="repartoTexto" rows="2" maxlength="300" placeholder="Ej: me llegan 100 mil a la semana: 50 o 60 para gasolina y el resto para lo que toque">${esc(p.repartoTexto || '')}</textarea></label>
+        ${grupo('Tus bolsillos', `<span class="nota">Ahorro, Pagos y deudas, Metas y Libre siempre están. ¿Quieres también estos?</span>
+          ${['transporte', 'salidas'].map((id) => `<label class="campo campo--fila"><input type="checkbox" class="casilla" name="usa_${id}" ${A().ocultos_().includes(id) ? '' : 'checked'}><span class="campo__texto">${id === 'transporte' ? 'Transporte (gasolina, bus)' : 'Salidas (planes, comer afuera)'}</span></label>`).join('')}
+          ${A().BOLSILLOS.some((x) => x.propio) ? `<span class="nota">Ya tienes: ${A().BOLSILLOS.filter((x) => x.propio).map((x) => esc(x.nombre)).join(', ')}.</span>` : ''}
+          <span class="nota">¿Qué otro bolsillo te gustaría tener? Te digo si te alcanza.</span>
+          <div class="asis-filas" data-filas="bolsillo"></div><button class="boton" type="button" data-mas="bolsillo">+ Agregar bolsillo</button>
+          <div class="asis-consejo" data-consejo aria-live="polite" hidden></div>`)}
         <label class="campo"><span class="campo__texto">Máximo que quieres gastar a la semana (opcional)</span><input class="entrada" name="topeSemana" inputmode="numeric" data-plata value="${p.topeSemana ? A().dineroCampo(p.topeSemana) : ''}" placeholder="$ 100.000"></label>
         ${grupo('Con tu plata quieres…', chipsTest('metasPlata', OPCIONES.metasPlata, p.metasPlata))}
         <h3 class="asis-test__titulo">Tus gustos</h3>
@@ -661,13 +678,42 @@ ${contexto()}`;
       const n = numDe(e.target.value);
       e.target.value = n ? A().dineroCampo(n) : '';
     });
+    // Bolsillos que quieres: te digo en vivo si te alcanza
+    const leerGastos = () => { const g = {}; GASTOS_SEMANA.forEach(([id]) => { const v = numDe(form.elements['gs_' + id].value); if (v) g[id] = v; }); return g; };
+    const leerBolsillos = () => [...form.querySelectorAll('[data-fila="bolsillo"]')].map((f) => ({ f, nombre: f.querySelector('[name^="b_nombre_"]').value.replace(/\s+/g, ' ').trim(), semana: numDe(f.querySelector('[name^="b_semana_"]').value) }));
+    // Lo que toca apartar cada semana para las deudas (las que escribes aquí y las que ya tienes)
+    const deudasSemana = () => {
+      const hoyF = A().fecha();
+      const filasD = [...form.querySelectorAll('[data-fila="deuda"]')].map((f) => ({ monto: numDe(f.querySelector('[name^="d_monto_"]').value), fecha: f.querySelector('[name^="d_fecha_"]').value }));
+      return filasD.concat(A().todos('pagos')).filter((d) => d.monto && d.fecha).reduce((a, d) => a + d.monto / Math.max(1, Math.ceil((A().diasEntre(hoyF, d.fecha) + 1) / 7)), 0);
+    };
+    const datosPlata = () => ({ ingresoMonto: numDe(form.elements.ingresoMonto.value), ingresoCada: form.elements.ingresoCada.value, gastoSemana: leerGastos(), deudasSemana: deudasSemana() });
+    function evaluar() {
+      const filasB = leerBolsillos();
+      const r = A().evaluarBolsillos(filasB.filter((x) => x.nombre), datosPlata());
+      let k = 0;
+      filasB.forEach((x) => {
+        const p2 = x.f.querySelector('[data-evalua]');
+        if (!x.nombre) { p2.textContent = ''; p2.className = 'asis-evalua'; return; }
+        const fr = r.filas[k++];
+        p2.textContent = fr.texto;
+        p2.className = 'asis-evalua asis-evalua--' + fr.estado;
+      });
+      const c = form.querySelector('[data-consejo]');
+      c.hidden = !r.consejo;
+      c.textContent = r.consejo;
+    }
+    form.addEventListener('input', evaluar);
+    form.addEventListener('change', evaluar);
     let filas = 0;
     form.querySelectorAll('[data-mas]').forEach((b) => b.addEventListener('click', () => {
       const caja = form.querySelector(`[data-filas="${b.dataset.mas}"]`);
       caja.insertAdjacentHTML('beforeend', filaTest(b.dataset.mas, filas++));
       caja.lastElementChild.querySelector('input').focus();
+      evaluar();
     }));
-    form.addEventListener('click', (e) => { const q = e.target.closest('[data-quitar-fila]'); if (q) q.closest('.asis-fila').remove(); });
+    form.addEventListener('click', (e) => { const q = e.target.closest('[data-quitar-fila]'); if (q) { q.closest('.asis-fila').remove(); evaluar(); } });
+    evaluar();
     const saltar = form.querySelector('[data-saltar]');
     if (saltar) saltar.addEventListener('click', () => { Orbita.datos.guardar('nube-asistente-test-saltado', true); pintar(zona); });
     form.addEventListener('submit', (e) => {
@@ -698,11 +744,28 @@ ${contexto()}`;
         nombre: txt('nombre', 30), trato: elegidos('trato')[0] || '', respuestas: elegidos('respuestas')[0] || '',
         dedica: elegidos('dedica'), carrera: txt('carrera', 60), despierta: form.elements.despierta.value, duerme: form.elements.duerme.value,
         metasPlata: elegidos('metasPlata'), topeSemana: n, ingresoMonto: numDe(form.elements.ingresoMonto.value), ingresoCada: form.elements.ingresoCada.value, gastoSemana,
+        repartoTexto: txt('repartoTexto', 300),
         pelis: elegidos('pelis'), libros: elegidos('libros'),
         musica: txt('musica', 120), ayuda: elegidos('ayuda'), otro: txt('otro', 300), fecha: A().fecha()
       });
-      // Primero pagos y metas (así el reparto de la plata ya los tiene en cuenta), luego la plata
+      // Primero bolsillos, pagos y metas (así el reparto de la plata ya los tiene en cuenta), luego la plata
       const a = A();
+      ['transporte', 'salidas'].forEach((id) => {
+        const quiere = form.elements['usa_' + id].checked;
+        if (quiere === a.ocultos_().includes(id)) a.ocultarBolsillo(id, !quiere);
+      });
+      const evalB = a.evaluarBolsillos(leerBolsillos().filter((x) => x.nombre), datosPlata());
+      const paraMeta = [];
+      const noAlcanza = [];
+      let bolsillosNuevos = 0;
+      evalB.filas.forEach((f) => {
+        if (f.estado === 'repetido') return;
+        if (f.estado === 'meta') { paraMeta.push(f.nombre); return; }
+        if (a.BOLSILLOS.some((x) => x.nombre.toLowerCase() === f.nombre.toLowerCase())) return;
+        if (f.estado === 'alto' && !f.sugerido) { noAlcanza.push(f.nombre); return; }
+        a.agregarBolsillo(f.nombre.charAt(0).toUpperCase() + f.nombre.slice(1), 0, f.estado === 'alto' ? f.sugerido : f.semana);
+        bolsillosNuevos++;
+      });
       deudas.forEach((d) => a.agregar('pagos', d));
       metasNuevas.forEach((m) => a.agregar('metas', Object.assign({}, m, { fecha: '' })));
       if (dinero) {
@@ -713,8 +776,8 @@ ${contexto()}`;
           a.anotar('entro', 'Ya ahorrado para tus metas', yaAhorrado, { metas: yaAhorrado });
         }
       }
-      if (deudas.length || metasNuevas.length || dinero) window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'todo' } }));
-      const hechos = [dinero && `repartí ${a.dineroCampo(dinero)} en tus bolsillos`, deudas.length && `anoté ${deudas.length} pago(s)`, metasNuevas.length && `creé ${metasNuevas.length} meta(s)`].filter(Boolean);
+      if (deudas.length || metasNuevas.length || dinero || bolsillosNuevos) window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'todo' } }));
+      const hechos = [dinero && `repartí ${a.dineroCampo(dinero)} en tus bolsillos`, deudas.length && `anoté ${deudas.length} pago(s)`, metasNuevas.length && `creé ${metasNuevas.length} meta(s)`, bolsillosNuevos && `creé ${bolsillosNuevos} bolsillo(s)`, paraMeta.length && `${paraMeta.join(' y ')} mejor como meta`, noAlcanza.length && `${noAlcanza.join(' y ')} todavía no te ${noAlcanza.length > 1 ? 'alcanzan' : 'alcanza'}`].filter(Boolean);
       if (editando) { Orbita.app.cerrarHoja(); Orbita.app.avisar(hechos.length ? 'Listo: ' + hechos.join(', ') : 'Listo, ya lo tengo en cuenta'); return; }
       if (hechos.length) Orbita.app.avisar('Listo: ' + hechos.join(', '));
       pintar(zona);

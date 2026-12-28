@@ -28,8 +28,34 @@ Orbita.almacen = {
   },
 
   get BOLSILLOS() {
-    const extra = Orbita.datos.leer('bolsillos-extra', []).map((e) => ({ id: e.id, nombre: this.limpiarNombre(e.nombre), pct: e.pct, propio: true }));
-    return this.BOLSILLOS_BASE.slice(0, 5).concat(extra, this.BOLSILLOS_BASE.slice(5));
+    const extra = Orbita.datos.leer('bolsillos-extra', []).map((e) => ({ id: e.id, nombre: this.limpiarNombre(e.nombre), pct: e.pct, semana: e.semana, propio: true }));
+    const ocultos = this.ocultos_();
+    const base = this.BOLSILLOS_BASE.filter((x) => x.id !== 'libre' && !ocultos.includes(x.id));
+    return base.concat(extra, this.BOLSILLOS_BASE.filter((x) => x.id === 'libre'));
+  },
+
+  // Transporte y Salidas son sugeridos: cada persona decide si los quiere
+  OCULTABLES: ['transporte', 'salidas'],
+  ocultos_() { return Orbita.datos.leer('bolsillos-ocultos', []).filter((id) => this.OCULTABLES.includes(id)); },
+  tieneBolsillo(id) { return this.BOLSILLOS.some((x) => x.id === id); },
+
+  // Quitar (su dinero pasa a Libre) o volver a poner un bolsillo sugerido
+  ocultarBolsillo(id, ocultar) {
+    if (!this.OCULTABLES.includes(id)) return;
+    const lista = this.ocultos_().filter((x) => x !== id);
+    if (ocultar) {
+      const b = Orbita.datos.leer('bolsillos', {});
+      const tenia = Number(b[id]) || 0;
+      if (tenia) {
+        b.libre = (Number(b.libre) || 0) + tenia;
+        b[id] = 0;
+        Orbita.datos.guardar('bolsillos', b);
+        this.anotar('movio', 'Bolsillo quitado: su dinero pasó a Libre', tenia, { [id]: -tenia, libre: tenia });
+      }
+      lista.push(id);
+    }
+    Orbita.datos.guardar('bolsillos-ocultos', lista);
+    window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'bolsillos' } }));
   },
 
   // Categorías de gasto y de qué bolsillo se descuentan.
@@ -42,7 +68,8 @@ Orbita.almacen = {
       return e ? Object.assign({}, c, { bolsillo: e.id }) : c;
     });
     const nuevas = extra.filter((e) => !base.some((c) => igual(c.nombre, e.nombre))).map((e) => ({ id: e.id, nombre: e.nombre, bolsillo: e.id }));
-    return base.slice(0, 5).concat(nuevas, base.slice(5));
+    const ocultos = this.ocultos_();
+    return base.slice(0, 5).concat(nuevas, base.slice(5)).map((c) => (ocultos.includes(c.bolsillo) ? Object.assign({}, c, { bolsillo: 'libre' }) : c));
   },
 
   CATEGORIAS_BASE: [
@@ -406,7 +433,8 @@ Orbita.almacen = {
   // Un gasto: le resta a su bolsillo
   registrarGasto(datos) {
     const categoria = this.CATEGORIAS.find((c) => c.id === datos.categoria) || this.CATEGORIAS[5];
-    const bolsillo = datos.bolsillo || categoria.bolsillo;
+    let bolsillo = datos.bolsillo || categoria.bolsillo;
+    if (!this.tieneBolsillo(bolsillo)) bolsillo = 'libre'; // ese bolsillo ya no existe
     const b = this.bolsillos();
     const r = this.sacar(b, bolsillo, datos.monto);
     this.guardarBolsillos(b);
@@ -429,17 +457,25 @@ Orbita.almacen = {
     window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'reparto' } }));
   },
 
-  agregarBolsillo(nombre, pct) {
+  agregarBolsillo(nombre, pct, semana) {
     const extra = Orbita.datos.leer('bolsillos-extra', []);
     nombre = this.limpiarNombre(nombre);
     if (!nombre) return;
-    extra.push({ id: 'b' + Date.now().toString(36), nombre, pct: Number(pct) || 0 });
+    const nuevo = { id: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), nombre, pct: Number(pct) || 0 };
+    if (semana > 0) nuevo.semana = Math.round(semana);
+    extra.push(nuevo);
     Orbita.datos.guardar('bolsillos-extra', extra);
     window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'bolsillos' } }));
   },
 
   cambiarPctBolsillo(id, pct) {
-    Orbita.datos.guardar('bolsillos-extra', Orbita.datos.leer('bolsillos-extra', []).map((e) => (e.id === id ? Object.assign({}, e, { pct: Number(pct) || 0 }) : e)));
+    // Si lo cambias a %, deja de usar el monto por semana del test
+    Orbita.datos.guardar('bolsillos-extra', Orbita.datos.leer('bolsillos-extra', []).map((e) => {
+      if (e.id !== id) return e;
+      const n = Object.assign({}, e, { pct: Number(pct) || 0 });
+      if (Number(pct) !== Number(e.pct)) delete n.semana;
+      return n;
+    }));
   },
 
   // Quitar un bolsillo propio: su dinero pasa a Libre
@@ -744,81 +780,147 @@ Orbita.almacen = {
     };
   },
 
+  // Cada cuánto te llega plata, en semanas (lo que dijiste en el test). Sin dato: cada mes
+  semanasPorIngreso() {
+    const p = Orbita.datos.leer('asistente-perfil', null) || {};
+    return { semana: 1, quincena: 2, mes: 4.3 }[p.ingresoCada] || 4.3;
+  },
+
+  // Lo que gastas a la semana en algo: lo que dijiste en el test o lo que muestran tus gastos (el mayor)
+  gastoSemanal(cat) {
+    const p = Orbita.datos.leer('asistente-perfil', null) || {};
+    const dicho = Number(p.gastoSemana && p.gastoSemana[cat]) || 0;
+    return Math.max(dicho, this.gastado30(cat) / 4.3);
+  },
+
   // Propone cómo repartir lo que llegó. Devuelve [{ id, nombre, monto, minimo, porque, desdeAhorro? }]
-  // Orden: ahorro obligatorio → pagos y deudas de este mes (si no alcanza, usa ahorro) → deudas a futuro según el tiempo → lo demás
+  // Orden: 1) lo necesario para vivir hasta que te vuelva a llegar plata (transporte y comida)
+  // 2) ahorro (si no alcanza, baja antes que lo necesario) 3) pagos y deudas por partes, según cuántas
+  // veces te llega plata antes de que venzan 4) gustos, tus bolsillos y metas 5) lo que sobra a Libre
   analizar(monto, opciones = {}) {
     const mil = (n) => Math.max(0, Math.round(n / 1000) * 1000);
+    const milArriba = (n) => Math.max(0, Math.ceil(n / 1000) * 1000);
     const b = this.bolsillos();
-    const pct = opciones.yaTenia ? 0 : this.porcentajeAhorro(monto);
     const config = this.reparto();
-    const nombre = (id) => this.BOLSILLOS.find((x) => x.id === id).nombre;
+    const nombre = (id) => (this.BOLSILLOS.find((x) => x.id === id) || { nombre: id }).nombre;
+    const sem = this.semanasPorIngreso();
+    const periodo = sem === 1 ? 'esta semana' : sem === 2 ? 'esta quincena' : 'este mes';
+    const perfil = Orbita.datos.leer('asistente-perfil', null) || {};
+    let resto = monto;
 
-    // 1. Ahorro obligatorio
-    let ahorro = Math.min(monto, Math.ceil((monto * pct) / 1000) * 1000);
-    let resto = monto - ahorro;
-    let porqueAhorro = opciones.yaTenia ? 'Es dinero que ya tenías: sin ahorro obligatorio' : `Obligatorio: ${Math.round(pct * 100)} % porque llegaron ${monto < 300000 ? 'menos de $ 300.000' : monto <= 1000000 ? 'entre $ 300.000 y $ 1.000.000' : 'más de $ 1.000.000'}`;
+    // 1. Lo necesario para vivir: ninguna deuda se lo lleva. Sin datos todavía: 15 % transporte y 15 % comida
+    const semTrans = this.tieneBolsillo('transporte') ? this.gastoSemanal('transporte') : 0;
+    const semComida = this.gastoSemanal('comida');
+    const necTrans = !this.tieneBolsillo('transporte') ? 0 : semTrans > 0 ? semTrans * sem - Math.max(0, b.transporte || 0) : monto * config.transporte / 100;
+    const necComida = semComida > 0 ? semComida * sem - Math.max(0, b.libre || 0) : monto * 0.15;
+    const transporte = Math.min(mil(necTrans), resto);
+    resto -= transporte;
+    const comida = Math.min(mil(necComida), resto); // se queda en Libre
+    resto -= comida;
 
-    // 2. Pagos y deudas que vencen en 30 días (o ya vencidos): completos
-    const lista = this.cobertura().filter((p) => p.falta > 0);
-    const urgentes = lista.filter((p) => p.dias <= 30);
-    const futuras = lista.filter((p) => p.dias > 30);
-    const faltaUrgente = urgentes.reduce((a, p) => a + p.falta, 0);
-    let paraPagos = Math.min(faltaUrgente, resto);
+    // 2. Ahorro: el % de lo que llegó, con lo que queda después de lo necesario
+    const pct = opciones.yaTenia ? 0 : this.porcentajeAhorro(monto);
+    const ahorroIdeal = milArriba(monto * pct);
+    let ahorro = Math.min(ahorroIdeal, resto);
+    resto -= ahorro;
+    const rango = monto < 300000 ? 'menos de $ 300.000' : monto <= 1000000 ? 'entre $ 300.000 y $ 1.000.000' : 'más de $ 1.000.000';
+    let porqueAhorro = opciones.yaTenia ? 'Es dinero que ya tenías: sin ahorro obligatorio'
+      : ahorro < ahorroIdeal ? `Debía ser ${Math.round(pct * 100)} % (${this.dinero(ahorroIdeal)}), pero primero va lo necesario para vivir`
+        : `${Math.round(pct * 100)} % porque llegaron ${rango}`;
+
+    // 3. Pagos y deudas, por partes: si te llega plata 3 veces antes de que venza, apartas un tercio cada vez
+    const veces = (p) => (p.dias <= 0 ? 1 : Math.floor(p.dias / (7 * sem)) + 1);
+    const cuotas = this.cobertura().filter((p) => p.falta > 0).map((p) => {
+      const n = veces(p);
+      return { p, n, cuota: n === 1 ? p.falta : Math.min(p.falta, milArriba(p.falta / n)) };
+    });
+    const ya = cuotas.filter((c) => c.n === 1); // vencen antes de que te vuelva a llegar plata
+    const necesitoYa = ya.reduce((a, c) => a + c.cuota, 0);
+    const totalCuotas = cuotas.reduce((a, c) => a + c.cuota, 0);
+    let paraPagos = Math.min(totalCuotas, resto);
     resto -= paraPagos;
+    let faltaYa = Math.max(0, necesitoYa - paraPagos);
     let desdeAhorro = 0;
-    if (paraPagos < faltaUrgente) {
-      // No alcanza: el pago va primero, se usa el ahorro de esta plata y, si hace falta, el ahorro guardado
-      const delNuevo = Math.min(ahorro, faltaUrgente - paraPagos);
-      ahorro -= delNuevo;
-      paraPagos += delNuevo;
-      desdeAhorro = Math.min(Math.max(0, b.ahorro), faltaUrgente - paraPagos);
-      porqueAhorro = delNuevo
-        ? `Bajó ${this.dinero(delNuevo)} para cubrir ${urgentes[0].nombre}, que vence ${this.cuando(urgentes[0].fecha)}`
-        : porqueAhorro;
+    if (faltaYa > 0) {
+      // Lo que vence ya no alcanza: se usa el ahorro de esta plata y, si hace falta, el ahorro guardado
+      const delNuevo = Math.min(ahorro, faltaYa);
+      ahorro -= delNuevo; paraPagos += delNuevo; faltaYa -= delNuevo;
+      desdeAhorro = Math.min(Math.max(0, b.ahorro), faltaYa);
+      faltaYa -= desdeAhorro;
+      if (delNuevo) porqueAhorro = `Bajó ${this.dinero(delNuevo)} para cubrir ${ya[0].p.nombre}, que vence ${this.cuando(ya[0].p.fecha)}`;
     }
-    const porquePagos = [];
-    if (urgentes.length) porquePagos.push(`${urgentes.slice(0, 2).map((p) => p.nombre).join(' y ')}${urgentes.length > 2 ? ' y más' : ''} (este mes)`);
-
-    // 3. Deudas a futuro: una cuota según los meses que faltan (vence pronto → más; falta mucho → menos)
-    let cuotas = 0;
-    futuras.forEach((p) => { cuotas += p.falta / Math.max(1, Math.ceil(p.dias / 30)); });
-    const paraFuturo = Math.min(mil(cuotas), resto);
-    resto -= paraFuturo;
-    paraPagos += paraFuturo;
-    if (paraFuturo > 0) porquePagos.push(`una parte de ${futuras[0].nombre}${futuras.length > 1 ? ' y otras' : ''} (${this.cuando(futuras[0].fecha)})`);
+    const textoCuota = (c) => (c.n === 1 ? `${this.dinero(c.cuota)} de ${c.p.nombre}, que vence ${this.cuando(c.p.fecha)}` : `${this.dinero(c.cuota)} de ${c.p.nombre} (parte 1 de ${c.n}, vence el ${this.fechaCorta(c.p.fecha)})`);
+    let porquePagos = cuotas.length ? 'Toca ' + cuotas.slice(0, 2).map(textoCuota).join(' y ') + (cuotas.length > 2 ? ' y más' : '') : 'No tienes pagos ni deudas pendientes';
+    if (cuotas.length && paraPagos + desdeAhorro < totalCuotas && !faltaYa) porquePagos += `. Alcanzó ${this.dinero(paraPagos + desdeAhorro)}: primero lo necesario`;
+    if (desdeAhorro) porquePagos += `. ${this.dinero(desdeAhorro)} salen de tu ahorro guardado`;
+    if (faltaYa > 0) porquePagos += `. Faltan ${this.dinero(faltaYa)}: paga una parte o pide más plazo`;
+    // ¿Te alcanza lo que te llega fijo para las próximas partes?
+    const futuras = cuotas.filter((c) => c.n > 1);
+    if (perfil.ingresoMonto && futuras.length) {
+      const porIngreso = perfil.ingresoMonto - (semTrans + semComida) * sem - milArriba(perfil.ingresoMonto * this.porcentajeAhorro(perfil.ingresoMonto));
+      const necesito = futuras.reduce((a, c) => a + c.cuota, 0);
+      if (necesito > porIngreso) porquePagos += `. Ojo: así no alcanzas a tiempo (faltan unos ${this.dinero(mil(necesito - Math.max(0, porIngreso)))} cada vez): paga una parte o pide más plazo`;
+    }
 
     const partes = [
       { id: 'ahorro', nombre: nombre('ahorro'), monto: ahorro, minimo: ahorro, porque: porqueAhorro },
-      {
-        id: 'pagos', nombre: nombre('pagos'), monto: paraPagos, minimo: 0, desdeAhorro,
-        porque: (porquePagos.length ? 'Para ' + porquePagos.join(' y ') : 'No tienes pagos ni deudas pendientes') +
-          (desdeAhorro ? `. Faltaban ${this.dinero(desdeAhorro)}: los tomo de tu ahorro guardado` : '') +
-          (faltaUrgente - paraPagos + paraFuturo - desdeAhorro > 0 ? `. Aún faltan ${this.dinero(faltaUrgente - (paraPagos - paraFuturo) - desdeAhorro)} para lo de este mes` : '')
-      }
+      { id: 'pagos', nombre: nombre('pagos'), monto: paraPagos, minimo: 0, desdeAhorro, porque: porquePagos }
     ];
     const base = resto;
-    const poner = (id, cantidad, porque) => {
-      cantidad = Math.min(mil(cantidad), resto);
-      resto -= cantidad;
-      partes.push({ id, nombre: nombre(id), monto: cantidad, minimo: 0, porque });
+    const poner = (id, cantidad, porque, ya0 = 0) => {
+      const extra = Math.min(mil(cantidad), resto);
+      resto -= extra;
+      partes.push({ id, nombre: nombre(id), monto: ya0 + extra, minimo: 0, porque });
     };
 
-    // 4. Lo demás, con lo que queda
-    [['transporte', config.transporte / 100, 0.35], ['salidas', config.salidas / 100, 0.3]].forEach(([id, inicial, tope]) => {
-      const usual = this.gastado30(id);
-      const cantidad = usual > 0 ? Math.min(Math.max(0, usual - Math.max(0, b[id])), base * Math.max(tope, inicial)) : base * inicial;
-      if (resto <= 0) return poner(id, 0, 'No alcanzó: primero van los pagos');
-      poner(id, cantidad, usual > 0 ? `Sueles gastar ${this.dinero(usual)} al mes` : `${Math.round(inicial * 100)} % mientras aprendo tus gastos`);
-    });
-    // Tus bolsillos propios, con su porcentaje
+    // 4. Transporte (lo necesario ya va), salidas, tus bolsillos y metas
+    if (this.tieneBolsillo('transporte')) {
+      partes.push({ id: 'transporte', nombre: nombre('transporte'), monto: transporte, minimo: 0,
+        porque: semTrans > 0 ? `Lo necesario: gastas unos ${this.dinero(mil(semTrans))} a la semana${b.transporte > 0 ? ' (ya tenías algo ahí)' : ''}` : `${config.transporte} % mientras aprendo cuánto gastas` });
+    }
+    if (this.tieneBolsillo('salidas')) {
+      const semSal = this.gastoSemanal('salidas');
+      if (resto <= 0) poner('salidas', 0, 'No alcanzó: primero lo necesario y los pagos');
+      else poner('salidas', semSal > 0 ? Math.min(semSal * sem, base * 0.3) : base * config.salidas / 100, semSal > 0 ? `Para tus salidas ${periodo}` : `${config.salidas} % mientras aprendo cuánto gastas`);
+    }
     this.BOLSILLOS.filter((x) => x.propio).forEach((x) => {
-      if (resto <= 0) return poner(x.id, 0, 'No alcanzó: primero van los pagos');
-      poner(x.id, base * (x.pct || 0) / 100, `${x.pct || 0} % (tu bolsillo)`);
+      if (resto <= 0) return poner(x.id, 0, 'No alcanzó: primero lo necesario y los pagos');
+      if (x.semana) poner(x.id, x.semana * sem, `${this.dinero(x.semana)} a la semana (tu bolsillo)`);
+      else poner(x.id, base * (x.pct || 0) / 100, `${x.pct || 0} % (tu bolsillo)`);
     });
     const metas = this.todos('metas');
     if (metas.length) poner('metas', base * config.metas / 100, `${config.metas} % para ${metas.length === 1 ? metas[0].nombre : metas.length + ' metas'}`);
-    partes.push({ id: 'libre', nombre: 'Libre', monto: resto, minimo: 0, porque: 'Lo que sobra, para lo que quieras' });
+    partes.push({ id: 'libre', nombre: 'Libre', monto: resto + comida, minimo: 0,
+      porque: comida > 0 ? `Incluye ${this.dinero(comida)} para comida ${semComida > 0 ? periodo : '(mientras aprendo cuánto gastas)'}. Lo demás, para lo que quieras` : 'Lo que sobra, para lo que quieras' });
     return partes;
+  },
+
+  // Revisa los bolsillos que quieres crear: ¿te alcanza? Devuelve { porSemana, necesario, libre, filas: [{ nombre, semana, estado, texto }], consejo }
+  evaluarBolsillos(lista, datos) {
+    const sem = { semana: 1, quincena: 2, mes: 4.3 }[datos.ingresoCada] || 0;
+    const porSemana = sem ? (datos.ingresoMonto || 0) / sem : 0;
+    const g = datos.gastoSemana || {};
+    const necesario = (g.transporte || 0) + (g.comida || 0);
+    const gustos = (g.salidas || 0) + (g.otros || 0);
+    const ahorro = porSemana * 0.1;
+    const deudas = datos.deudasSemana || 0; // lo que toca apartar cada semana para tus deudas
+    let queda = porSemana - necesario - ahorro - deudas;
+    const META = /viaje|celular|moto|carro|computador|port[aá]til|consola|play|xbox|tel[eé]fono|iphone|bicicleta|tablet|ipad|curso|matr[ií]cula/i;
+    const BASE = ['ahorro', 'pagos', 'pagos y deudas', 'transporte', 'salidas', 'metas', 'libre'];
+    const filas = lista.map((x) => {
+      const n = x.nombre.trim();
+      if (BASE.includes(n.toLowerCase())) return { nombre: n, semana: x.semana, estado: 'repetido', texto: 'Ya existe ese bolsillo.' };
+      if (META.test(n)) return { nombre: n, semana: x.semana, estado: 'meta', texto: 'Esto suena a algo que quieres comprar: mejor créalo como meta, así ves cuánto te falta y cuándo lo tendrías.' };
+      if (!porSemana) return { nombre: n, semana: x.semana, estado: 'sin-dato', texto: 'Dime cuánto te llega y cada cuánto para saber si te alcanza.' };
+      if (!x.semana) return { nombre: n, semana: 0, estado: 'sin-monto', texto: 'Ponle cuánto a la semana.' };
+      if (x.semana <= queda) { queda -= x.semana; return { nombre: n, semana: x.semana, estado: 'bien', texto: `Viable. Después de esto te quedan ${this.dinero(Math.max(0, Math.round(queda / 1000) * 1000))} a la semana.` }; }
+      const sugerido = Math.max(0, Math.floor(queda * 0.5 / 1000) * 1000);
+      if (sugerido >= 1000) { queda -= sugerido; return { nombre: n, semana: x.semana, sugerido, estado: 'alto', texto: `Muy alto: te quedarías sin plata para el día a día. Lo creo con ${this.dinero(sugerido)} a la semana, que sí te alcanza.` }; }
+      return { nombre: n, semana: x.semana, sugerido: 0, estado: 'alto', texto: `Por ahora no te alcanza: lo que te llega ya se va en lo necesario, el ahorro${deudas ? ' y tus deudas' : ''}. No lo creo todavía.` };
+    });
+    const pctDe = (n) => (porSemana ? Math.round((n / porSemana) * 100) : 0);
+    const consejo = porSemana ? `De ${this.dinero(Math.round(porSemana))} a la semana: lo necesario (transporte y comida) es ${pctDe(necesario)} %${deudas ? `, tus deudas ${pctDe(deudas)} %` : ''}, tus gustos ${pctDe(gustos)} %. Lo sano: que lo necesario no pase del 50 a 60 %, y ahorrar al menos el 10 % (${this.dinero(Math.ceil(ahorro / 1000) * 1000)}) aunque sea poquito.${pctDe(necesario) > 60 ? ` Lo tuyo está alto (${pctDe(necesario)} %): mira si puedes bajar algo de transporte o comida, por ejemplo compartir el viaje o llevar almuerzo.` : ''}${necesario + deudas + ahorro > porSemana ? ' Hoy lo que te llega no alcanza para todo: lo primero es lo necesario y pagar a tiempo; lo demás, cuando termines las deudas.' : ''}` : '';
+    return { porSemana, necesario, filas, consejo };
   },
 
   /* ---------- Cuenta por periodo (hoy, semana, mes) ---------- */

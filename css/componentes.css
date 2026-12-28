@@ -1027,3 +1027,12 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 /* ---------- Versión al final de Ajustes ---------- */
 .ajustes__version { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 8px 0 4px; font-size: 0.75rem; font-weight: 600; color: var(--texto-suave); }
 .ajustes__version svg { color: var(--acento); }
+
+/* ---------- Test: bolsillos que quieres (¿te alcanza?) ---------- */
+.asis-evalua { margin: 0; font-size: 0.8125rem; line-height: 1.4; color: var(--texto-suave); }
+.asis-evalua:empty { display: none; }
+.asis-evalua--bien { color: var(--finanzas-tinta); }
+.asis-evalua--alto, .asis-evalua--repetido { color: #FF7A7E; }
+[data-modo="claro"] .asis-evalua--alto, [data-modo="claro"] .asis-evalua--repetido { color: #C62828; }
+.asis-evalua--meta { color: var(--acento); }
+.asis-consejo { padding: 10px 12px; border-radius: 12px; background: var(--finanzas-relleno); color: var(--sobre-relleno, var(--texto)); font-size: 0.8125rem; line-height: 1.45; }
