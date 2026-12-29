@@ -148,11 +148,11 @@ function columna(st) { const c = st.addStack(); c.layoutVertically(); return c; 
 // Arriba: ícono del color del tema y el nombre en gris
 function cabecera(st, T, derecha) {
   const f = fila(st);
-  icono(f, T.icono, T.color, 11);
-  f.addSpacer(5);
-  txt(f, T.nombre.toUpperCase(), { tam: 10, peso: 'bold', color: C.suave });
+  icono(f, T.icono, T.color, 12);
+  f.addSpacer(4);
+  txt(f, T.nombre.toUpperCase(), { tam: 12, peso: 'bold', color: C.suave });
   f.addSpacer();
-  if (derecha) txt(f, derecha, { tam: 10, peso: 'medium', color: C.suave });
+  if (derecha) txt(f, derecha, { tam: 12, peso: 'medium', color: C.suave });
   return f;
 }
 function lienzo(ancho, alto) {
@@ -232,7 +232,7 @@ function barrasMusica(D, color, ancho, alto) {
   return dc.getImage();
 }
 function viejo(st, D) {
-  if (D.act && Date.now() - D.act > 2 * 864e5) { st.addSpacer(2); txt(st, 'Abre Órbita para actualizar', { tam: 9, color: C.alerta }); }
+  if (D.act && Date.now() - D.act > 2 * 864e5) { st.addSpacer(4); txt(st, 'Abre Órbita para actualizar', { tam: 12, color: C.alerta }); }
 }
 
 /* ---------- Temas (inicio) ---------- */
@@ -243,24 +243,24 @@ function agenda(w, D, fam, T) {
   w.addSpacer();
   if (x) {
     txt(w, x.t, { tam: fam === 'small' ? 17 : 19, peso: 'bold', lineas: fam === 'small' ? 3 : 2 });
-    w.addSpacer(3);
+    w.addSpacer(4);
     txt(w, cuandoItem(x), { tam: 12, peso: 'semibold', color: T.color });
-    if (x.l && fam !== 'small') txt(w, x.l, { tam: 11, color: C.suave });
+    if (x.l && fam !== 'small') txt(w, x.l, { tam: 12, color: C.suave });
   } else {
-    txt(w, 'Día libre', { tam: 20, peso: 'bold' });
+    txt(w, 'Día libre', { tam: 18, peso: 'bold' });
     txt(w, 'Nada en la agenda', { tam: 12, color: C.suave });
   }
-  if (fam !== 'small') { w.addSpacer(10); imagen(w, lineaDia(D, T.color, 334), 334, 26); }
+  if (fam !== 'small') { w.addSpacer(8); imagen(w, lineaDia(D, T.color, 332), 332, 26); }
   if (fam === 'large') {
-    w.addSpacer(12);
+    w.addSpacer(16);
     const resto = deHoy(D).filter((y) => !(x && x.dentro === 0 && y.t === x.t && y.h === x.h)).slice(0, 6);
-    txt(w, resto.length ? 'DESPUÉS, HOY' : 'HOY NO HAY MÁS', { tam: 10, peso: 'bold', color: C.suave });
+    txt(w, resto.length ? 'DESPUÉS, HOY' : 'HOY NO HAY MÁS', { tam: 12, peso: 'bold', color: C.suave });
     resto.forEach((y) => {
-      w.addSpacer(7);
+      w.addSpacer(8);
       const f = fila(w);
       const h = f.addStack(); h.size = new Size(70, 0);
       txt(h, y.h ? hora(y.h) : 'Todo el día', { tam: 12, color: C.suave, peso: 'medium' });
-      txt(f, y.t, { tam: 13, peso: 'semibold' });
+      txt(f, y.t, { tam: 14, peso: 'semibold' });
       f.addSpacer();
     });
     w.addSpacer();
@@ -273,22 +273,22 @@ function plataT(w, D, fam, T) {
   w.addSpacer();
   const total = (D.bolsillos || []).reduce((a, x) => a + x[1], 0);
   if (fam === 'small') {
-    txt(w, plataCorta(D.libre, D), { tam: 30, peso: 'heavy', escala: 0.4 });
-    w.addSpacer(2);
-    txt(w, `de ${plataCorta(total, D)} en total`, { tam: 11, color: C.suave });
+    txt(w, plataCorta(D.libre, D), { tam: 28, peso: 'heavy', escala: 0.4 });
+    w.addSpacer(4);
+    txt(w, `de ${plataCorta(total, D)} en total`, { tam: 12, color: C.suave });
   } else {
     const f = fila(w);
     const c = columna(f);
-    txt(c, plata(D.libre, D), { tam: 32, peso: 'heavy', escala: 0.4 });
-    txt(c, 'para gastar sin problema', { tam: 11, color: C.suave });
+    txt(c, plata(D.libre, D), { tam: 28, peso: 'heavy', escala: 0.4 });
+    txt(c, 'para gastar sin problema', { tam: 12, color: C.suave });
     f.addSpacer(16);
     const lista = columna(f);
     lista.size = new Size(130, 0);
     (D.bolsillos || []).filter((x) => x[2] !== 'libre').slice(0, 3).forEach((x, i) => {
       if (i) lista.addSpacer(4);
       const r = fila(lista);
-      txt(r, x[0], { tam: 11, color: C.suave }); r.addSpacer();
-      txt(r, plataCorta(x[1], D), { tam: 11, peso: 'semibold' });
+      txt(r, x[0], { tam: 12, color: C.suave }); r.addSpacer();
+      txt(r, plataCorta(x[1], D), { tam: 12, peso: 'semibold' });
     });
   }
   w.addSpacer();
@@ -303,25 +303,25 @@ function pagosT(w, D, fam, T) {
   if (!p) { txt(w, 'Nada pendiente', { tam: 18, peso: 'bold' }); txt(w, 'Sin pagos a la vista', { tam: 12, color: C.suave }); w.addSpacer(); return; }
   const colorCuando = diasHasta(p.f) <= 1 ? C.alerta : C.suave;
   if (fam === 'small') {
-    txt(w, p.n, { tam: 15, peso: 'bold', lineas: 2 });
+    txt(w, p.n, { tam: 16, peso: 'bold', lineas: 2 });
     w.addSpacer(4);
-    txt(w, plataCorta(p.m, D), { tam: 20, peso: 'heavy', escala: 0.5 });
+    txt(w, plataCorta(p.m, D), { tam: 18, peso: 'heavy', escala: 0.5 });
     txt(w, cuando(p.f), { tam: 12, peso: 'semibold', color: colorCuando });
   } else {
     const f = fila(w);
     const c = columna(f);
-    txt(c, p.n, { tam: 17, peso: 'bold', lineas: 2 });
+    txt(c, p.n, { tam: 16, peso: 'bold', lineas: 2 });
     txt(c, plata(p.m, D), { tam: 22, peso: 'heavy', escala: 0.5 });
     txt(c, cuando(p.f), { tam: 12, peso: 'semibold', color: colorCuando });
     f.addSpacer(16);
     const otros = columna(f);
     otros.size = new Size(130, 0);
     lista.slice(1, 4).forEach((q, i) => {
-      if (i) otros.addSpacer(6);
-      txt(otros, q.n, { tam: 11, peso: 'semibold' });
-      txt(otros, `${plataCorta(q.m, D)} · ${cuando(q.f)}`, { tam: 10, color: C.suave });
+      if (i) otros.addSpacer(8);
+      txt(otros, q.n, { tam: 12, peso: 'semibold' });
+      txt(otros, `${plataCorta(q.m, D)} · ${cuando(q.f)}`, { tam: 12, color: C.suave });
     });
-    if (lista.length < 2) txt(otros, 'Es el único pago', { tam: 11, color: C.suave });
+    if (lista.length < 2) txt(otros, 'Es el único pago', { tam: 12, color: C.suave });
   }
   w.addSpacer();
   viejo(w, D);
@@ -334,21 +334,22 @@ function tareasT(w, D, fam, T) {
   const n = lista.length;
   const f = fila(w);
   const c = columna(f);
-  txt(c, String(n), { tam: 36, peso: 'heavy' });
+  if (fam !== 'small') c.size = new Size(88, 0);
+  txt(c, String(n), { tam: 40, peso: 'heavy' });
   txt(c, n === 1 ? 'pendiente' : n ? 'pendientes' : '¡Al día!', { tam: 12, color: C.suave });
   if (fam === 'small') {
     w.addSpacer();
     if (lista[0]) txt(w, lista[0].t, { tam: 12, peso: 'semibold', lineas: 2 });
   } else {
-    f.addSpacer(18);
+    f.addSpacer(16);
     const l = columna(f);
     lista.slice(0, 4).forEach((t, i) => {
-      if (i) l.addSpacer(5);
+      if (i) l.addSpacer(4);
       const r = fila(l);
-      icono(r, 'circle', T.color, 8); r.addSpacer(6);
-      txt(r, t.t, { tam: 12, peso: 'semibold' });
+      icono(r, 'circle', T.color, 8); r.addSpacer(8);
+      txt(r, t.t, { tam: 14, peso: 'semibold', escala: 0.9 });
       r.addSpacer();
-      if (t.f) txt(r, cuando(t.f), { tam: 10, color: cuando(t.f) === 'vencido' ? C.alerta : C.suave });
+      if (t.f) txt(r, cuando(t.f), { tam: 12, color: cuando(t.f) === 'vencido' ? C.alerta : C.suave });
     });
     if (!n) txt(l, 'No tienes tareas pendientes', { tam: 12, color: C.suave });
     w.addSpacer();
@@ -370,14 +371,14 @@ function metaT(w, D, fam, T) {
   if (fam === 'small') {
     const f = fila(w); f.addSpacer(); dibujarAro(f); f.addSpacer();
     w.addSpacer(8);
-    const n = fila(w); n.addSpacer(); txt(n, D.meta.n, { tam: 12, peso: 'semibold' }); n.addSpacer();
+    const n = fila(w); n.addSpacer(); txt(n, D.meta.n, { tam: 12, peso: 'semibold', lineas: 2, escala: 0.9 }).centerAlignText(); n.addSpacer();
   } else {
     const f = fila(w);
     dibujarAro(f);
     f.addSpacer(16);
     const c = columna(f);
-    txt(c, 'META', { tam: 10, peso: 'bold', color: C.suave });
-    txt(c, D.meta.n, { tam: 17, peso: 'bold', lineas: 2 });
+    txt(c, 'META', { tam: 12, peso: 'bold', color: C.suave });
+    txt(c, D.meta.n, { tam: 16, peso: 'bold', lineas: 2 });
     c.addSpacer(4);
     txt(c, D.ocultos ? 'Vas muy bien' : `${plataCorta(D.meta.a, D)} de ${plataCorta(D.meta.p, D)}`, { tam: 12, color: C.suave });
     if (!D.ocultos) txt(c, `Faltan ${plataCorta(D.meta.p - D.meta.a, D)}`, { tam: 12, peso: 'semibold', color: T.color });
@@ -394,15 +395,15 @@ function musicaT(w, D, fam, T) {
   const total = m >= 60 ? `${Math.floor(m / 60)} h ${pad(m % 60)}` : `${m} min`;
   if (fam === 'small') {
     txt(w, total, { tam: 28, peso: 'heavy', escala: 0.5 });
-    txt(w, 'de música', { tam: 11, color: C.suave });
+    txt(w, 'de música', { tam: 12, color: C.suave });
     w.addSpacer(8);
     imagen(w, barrasMusica(D, T.color, 142, 30), 142, 30);
   } else {
     const f = fila(w);
     const c = columna(f);
-    txt(c, total, { tam: 30, peso: 'heavy', escala: 0.5 });
-    txt(c, 'de música', { tam: 11, color: C.suave });
-    if (D.musica.art) { c.addSpacer(6); txt(c, D.musica.art, { tam: 12, peso: 'semibold', color: T.color }); txt(c, 'tu artista del mes', { tam: 10, color: C.suave }); }
+    txt(c, total, { tam: 28, peso: 'heavy', escala: 0.5 });
+    txt(c, 'de música', { tam: 12, color: C.suave });
+    if (D.musica.art) { c.addSpacer(8); txt(c, D.musica.art, { tam: 12, peso: 'semibold', color: T.color }); txt(c, 'tu artista del mes', { tam: 12, color: C.suave }); }
     f.addSpacer(16);
     imagen(f, barrasMusica(D, T.color, 150, 60), 150, 60);
   }
@@ -483,10 +484,10 @@ function bloqueoLinea(w, D, tema) {
 function errorWidget(w, mensaje, familia) {
   if (familia && familia.startsWith('accessory')) { txt(w, 'Órbita', { tam: 12, peso: 'bold', color: '#FFFFFF' }); txt(w, 'Abre Scriptable', { tam: 11, color: '#FFFFFF' }); return; }
   const f = fila(w);
-  icono(f, 'exclamationmark.circle.fill', C.alerta, 12); f.addSpacer(5);
-  txt(f, 'ÓRBITA', { tam: 10, peso: 'bold', color: C.suave });
+  icono(f, 'exclamationmark.circle.fill', C.alerta, 12); f.addSpacer(4);
+  txt(f, 'ÓRBITA', { tam: 12, peso: 'bold', color: C.suave });
   w.addSpacer();
-  txt(w, mensaje, { tam: 13, peso: 'semibold', lineas: 4 });
+  txt(w, mensaje, { tam: 14, peso: 'semibold', lineas: 4 });
   w.addSpacer();
 }
 
@@ -500,7 +501,7 @@ async function armar(familia, tema) {
   const w = new ListWidget();
   w.url = URL_APP;
   w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);
-  if (!familia.startsWith('accessory')) { w.backgroundColor = col(C.fondo); w.setPadding(15, 15, 15, 15); }
+  if (!familia.startsWith('accessory')) { w.backgroundColor = col(C.fondo); w.setPadding(16, 16, 16, 16); }
   if (D.error) { errorWidget(w, D.error, familia); return w; }
   if (familia === 'accessoryRectangular') bloqueoRect(w, D, tema, T);
   else if (familia === 'accessoryCircular') bloqueoRedondo(w, D, tema);
