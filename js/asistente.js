@@ -929,7 +929,7 @@ ${contexto()}`;
            <p class="nota" style="margin: 0">La llave está guardada solo en este celular.</p>
            <button class="boton" type="button" id="asis-abrir">${Orbita.icono('chispa')} Abrir asistente</button>
            <button class="boton" type="button" id="asis-perfil">${perfil() ? 'Lo que sabe de ti' : 'Hacer el test para que te conozca'}</button>
-           ${notas().length ? `<p class="campo__texto" style="margin: 6px 0 0">Te pidió recordar</p>
+           ${notas().length ? `<p class="campo__texto" style="margin: 8px 0 0">Te pidió recordar</p>
              <ul class="asis-notas">${notas().map((x) => `<li><span>${esc(x.texto)}</span><button class="boton boton--texto" type="button" data-olvidar="${esc(x.id)}" aria-label="Olvidar: ${esc(x.texto)}">Olvidar</button></li>`).join('')}</ul>` : ''}
            <button class="boton boton--peligro" type="button" id="asis-quitar">Quitar llave</button>`
         : `<p class="nota" style="margin: 0">Sin conectar. Necesitas una llave gratis de Gemini (aistudio.google.com).</p>

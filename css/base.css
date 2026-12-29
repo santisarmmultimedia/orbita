@@ -5,19 +5,38 @@
   /* Letra: una sola, Plus Jakarta Sans */
   --letra: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
 
-  /* Espacios */
-  --espacio-1: 4px;
-  --espacio-2: 8px;
-  --espacio-3: 12px;
-  --espacio-4: 16px;
-  --espacio-5: 20px;
-  --espacio-6: 24px;
+  /* Escala tipográfica: 7 tamaños. Tamaño / alto de línea (siempre múltiplo de 4) */
+  --t-display: 2.5rem;    --l-display: 3rem;      /* 40 / 48: montos grandes */
+  --t-titulo-1: 1.75rem;  --l-titulo-1: 2.25rem;  /* 28 / 36: nombre de la sección */
+  --t-titulo-2: 1.375rem; --l-titulo-2: 1.75rem;  /* 22 / 28: títulos de hojas, valores de tarjetas */
+  --t-titulo-3: 1.125rem; --l-titulo-3: 1.5rem;   /* 18 / 24: subtítulos */
+  --t-cuerpo: 1rem;       --l-cuerpo: 1.5rem;     /* 16 / 24: texto normal y campos */
+  --t-pequeno: 0.875rem;  --l-pequeno: 1.25rem;   /* 14 / 20: notas, explicaciones, listas */
+  --t-etiqueta: 0.75rem;  --l-etiqueta: 1rem;     /* 12 / 16: etiquetas en mayúscula, chips */
 
-  /* Esquinas */
-  --radio-pequeno: 10px;
+  /* Pesos: jerarquía */
+  --p-fuerte: 800;  /* títulos de sección y montos grandes */
+  --p-titulo: 700;  /* títulos */
+  --p-medio: 600;   /* botones y etiquetas */
+  --p-normal: 500;  /* texto */
+
+  /* Cuadrícula de 8 puntos (4 = medio paso, solo para detalles) */
+  --e-medio: 4px;
+  --e-1: 8px;
+  --e-2: 16px;
+  --e-3: 24px;
+  --e-4: 32px;
+  --e-5: 40px;
+  --e-6: 48px;
+  --espacio-1: 4px; --espacio-2: 8px; --espacio-3: 16px; --espacio-4: 16px; --espacio-5: 24px; --espacio-6: 24px;
+  --alto-control: 48px; /* botones y campos */
+  --alto-chip: 32px;
+
+  /* Esquinas: solo 8, 16, 24 y redondo */
+  --radio-pequeno: 8px;
   --radio-boton: 16px;
   --radio-tarjeta: 24px;
-  --radio-hoja: 28px;
+  --radio-hoja: 24px;
   --radio-pastilla: 999px;
 
   /* Tamaño de letra elegido en Ajustes (1 = normal) */
@@ -35,8 +54,9 @@ body {
   margin: 0;
   min-height: 100dvh;
   font-family: var(--letra);
-  font-size: 0.875rem;          /* estilo "texto": 14px */
-  line-height: 1.45;
+  font-size: var(--t-cuerpo);   /* cuerpo: 16 / 24 */
+  line-height: 1.5;             /* 24 / 16; cada tamaño trae su alto de línea */
+  font-weight: var(--p-normal);
   background: var(--fondo);
   color: var(--texto);
   -webkit-font-smoothing: antialiased;
@@ -54,14 +74,14 @@ body {
   background-attachment: fixed;
 }
 
-/* Estilos de texto del manual */
-.numero-gigante { font-size: 4rem; line-height: 1; font-weight: 800; }
-.numero-grande  { font-size: 2.75rem; line-height: 1.05; font-weight: 800; }
-.titulo-pantalla{ font-size: 1.875rem; line-height: 1.2; font-weight: 800; margin: 0; }
-.titulo-tarjeta { font-size: 1.375rem; line-height: 1.2; font-weight: 800; }
-.texto-destacado{ font-size: 0.9375rem; font-weight: 700; }
-.nota           { font-size: 0.75rem; font-weight: 500; color: var(--texto-suave); }
-.etiqueta       { font-size: 0.6875rem; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }
+/* Estilos de texto del manual (la escala de arriba) */
+h2, h3, h4 { text-wrap: balance; }
+.numero-gigante, .numero-grande { font-size: var(--t-display); line-height: var(--l-display); font-weight: var(--p-fuerte); }
+.titulo-pantalla{ font-size: var(--t-titulo-1); line-height: var(--l-titulo-1); font-weight: var(--p-fuerte); margin: 0; }
+.titulo-tarjeta { font-size: var(--t-titulo-2); line-height: var(--l-titulo-2); font-weight: var(--p-titulo); }
+.texto-destacado{ font-size: var(--t-cuerpo); line-height: var(--l-cuerpo); font-weight: var(--p-titulo); }
+.nota           { font-size: var(--t-pequeno); line-height: var(--l-pequeno); font-weight: var(--p-normal); color: var(--texto-suave); }
+.etiqueta       { font-size: var(--t-etiqueta); line-height: var(--l-etiqueta); font-weight: var(--p-titulo); letter-spacing: 0.08em; text-transform: uppercase; }
 
 /* Números del cronómetro y dinero sin saltos */
 .numeros { font-variant-numeric: tabular-nums; }
@@ -69,14 +89,13 @@ body {
 /* Accesibilidad */
 :focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .solo-lector {
-  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: 0;
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
 /* Reducir animaciones: la del celular o la de Ajustes */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
-}
+  *, *::before, *::after { animation: none !important; transition: none !important; }}
 [data-animaciones="reducidas"] *, [data-animaciones="reducidas"] *::before, [data-animaciones="reducidas"] *::after {
   animation: none !important; transition: none !important;
 }

@@ -179,7 +179,7 @@ Orbita.secciones = Orbita.secciones || {};
     Orbita.app.abrirHoja('¿Apartar para tu meta?', () => `
       <p style="margin: 0">Tienes <strong>${A.dinero(s.libre)}</strong> libres. Para <strong>${esc(s.meta.nombre)}</strong> faltan ${A.dinero(s.falta)}.</p>
       <p class="nota" style="margin: 0">Te sugiero ${A.dinero(s.monto)}: ${porque}.</p>
-      <div class="reparto__control" style="justify-content: center; gap: 14px">
+      <div class="reparto__control" style="justify-content: center; gap: 16px">
         <button class="boton boton--redondo" type="button" data-cambio="-1" aria-label="Menos">−</button>
         <strong class="reparto__monto apartar__monto" id="monto-apartar" aria-live="polite">${A.dinero(monto)}</strong>
         <button class="boton boton--redondo" type="button" data-cambio="1" aria-label="Más">+</button>
@@ -630,7 +630,7 @@ Orbita.secciones = Orbita.secciones || {};
       <p style="margin: 0">Tienes <strong>${A.dinero(s.extra)}</strong> de ahorro por encima de tu colchón (${A.dinero(s.colchon.monto)}).
         Para <strong>${esc(s.destino.nombre)}</strong> faltan ${A.dinero(s.destino.falta)}.</p>
       <p class="nota" style="margin: 0">Te sugiero usar la mitad de lo que sobra. El colchón no se toca.</p>
-      <div class="reparto__control" style="justify-content: center; gap: 14px">
+      <div class="reparto__control" style="justify-content: center; gap: 16px">
         <button class="boton boton--redondo" type="button" data-cambio="-1" aria-label="Menos">−</button>
         <strong class="reparto__monto apartar__monto" id="monto-apartar" aria-live="polite">${A.dinero(monto)}</strong>
         <button class="boton boton--redondo" type="button" data-cambio="1" aria-label="Más">+</button>
@@ -757,7 +757,7 @@ Orbita.secciones = Orbita.secciones || {};
     Orbita.app.abrirHoja('¿Apartar para esta deuda?', () => `
       <p style="margin: 0">Tienes <strong>${A.dinero(s.libre)}</strong> libres. Para <strong>${esc(s.pago.nombre)}</strong> faltan ${A.dinero(s.pago.falta)}.</p>
       <p class="nota" style="margin: 0">Te sugiero ${A.dinero(s.monto)}: ${cuando}.</p>
-      <div class="reparto__control" style="justify-content: center; gap: 14px">
+      <div class="reparto__control" style="justify-content: center; gap: 16px">
         <button class="boton boton--redondo" type="button" data-cambio="-1" aria-label="Menos">−</button>
         <strong class="reparto__monto apartar__monto" id="monto-apartar" aria-live="polite">${A.dinero(monto)}</strong>
         <button class="boton boton--redondo" type="button" data-cambio="1" aria-label="Más">+</button>

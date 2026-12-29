@@ -474,7 +474,7 @@ Orbita.bloques = {
             </div>
             <div data-vista>${vista(id)}</div>
             <div class="opciones" style="grid-template-columns: repeat(4, minmax(0, 1fr))">
-              ${Object.entries(this.TAMANOS).map(([k, t]) => `<button class="opcion" type="button" data-elegir="${k}" aria-pressed="${elegido[id] === k}" style="min-height: 40px; font-size: 0.6875rem">${t.nombre}</button>`).join('')}
+              ${Object.entries(this.TAMANOS).map(([k, t]) => `<button class="opcion" type="button" data-elegir="${k}" aria-pressed="${elegido[id] === k}" style="min-height: 40px; font-size: var(--t-etiqueta)">${t.nombre}</button>`).join('')}
             </div>
             <button class="boton boton--principal" type="button" data-agregar>Agregar</button>
           </div>`).join('')}`,

@@ -67,7 +67,7 @@ Orbita.formularios = {
     Orbita.app.abrirHoja('Anotar', () => `
       <div class="opciones" style="grid-template-columns: repeat(3, minmax(0, 1fr))">
         ${orden.map((t) => `<button class="opcion" type="button" data-tipo="${t}" style="min-height: 84px">
-          <span style="font-size: 1.25rem; font-weight: 800; color: var(--acento)" aria-hidden="true">${Orbita.icono(this.TIPOS[t].icono, 22)}</span>
+          <span style="font-size: var(--t-titulo-3); font-weight: 700; color: var(--acento)" aria-hidden="true">${Orbita.icono(this.TIPOS[t].icono, 22)}</span>
           ${this.TIPOS[t].titulo.replace(/^Nuev[oa] /, '').replace(/^./, (c) => c.toUpperCase())}
         </button>`).join('')}
       </div>`,

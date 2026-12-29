@@ -11,6 +11,7 @@
   --borde: #FFFFFF17;
   --texto: #EEF0FF;
   --texto-suave: #AAB0D6;
+  --texto-3: #8E94BC;      /* tercer nivel: fechas, ayudas, placeholders */
   --riel: #FFFFFF14;
   --acento: #9D8CFA;
   --sobre-acento: #0F0C29;
@@ -46,6 +47,7 @@
   --borde: #E3E1F0;
   --texto: #14122B;
   --texto-suave: #5A5878;
+  --texto-3: #6B6989;
   --riel: #ECEAF5;
   --acento: #5B3CC4;
   --sobre-acento: #FFFFFF;
@@ -74,5 +76,5 @@
 }
 
 /* Alto contraste: bordes y textos suaves más marcados */
-[data-contraste="alto"][data-modo="oscuro"] { --borde: #FFFFFF80; --texto-suave: #EEF0FF; }
-[data-contraste="alto"][data-modo="claro"] { --borde: #14122B99; --texto-suave: #14122B; }
+[data-contraste="alto"][data-modo="oscuro"] { --borde: #FFFFFF80; --texto-suave: #EEF0FF; --texto-3: #EEF0FF; }
+[data-contraste="alto"][data-modo="claro"] { --borde: #14122B99; --texto-suave: #14122B; --texto-3: #14122B; }

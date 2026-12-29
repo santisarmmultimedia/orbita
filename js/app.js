@@ -269,7 +269,8 @@ Orbita.app = {
     const S = Orbita.spotify;
     if (!S || !S.conectado()) return `<div id="zona-spotify"><p class="nota" style="margin: 0">Spotify: sin conectar. Se conecta en Entretenimiento → Música.</p></div>`;
     const c = S.cache();
-    const cuando = c.actualizado ? new Date(c.actualizado).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'nunca';
+    const fecha = new Date(c.actualizado);
+    const cuando = c.actualizado && !isNaN(fecha) ? fecha.toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'todavía no';
     return `<div id="zona-spotify"><p style="margin: 0"><strong>Spotify conectado</strong></p>
       <p class="nota" style="margin: 0">Actualizado ${cuando}. Tu registro de música se queda aunque desconectes.</p>
       <button class="boton" type="button" id="quitar-spotify">Desconectar Spotify</button></div>`;
