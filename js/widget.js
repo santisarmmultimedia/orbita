@@ -50,7 +50,7 @@
       bolsillos,
       dias,
       tareas: a.tareasPendientes().slice(0, 6).map((t) => ({ t: corto(t.titulo), f: t.fecha || '' })),
-      pagos: a.pagosPendientes().slice(0, 4).map((p) => ({ n: corto(p.nombre), m: Math.round(Number(p.monto) || 0), f: p.fecha })),
+      pagos: a.pagosPendientes().slice(0, 4).map((p) => Object.assign({ n: corto(p.nombre), m: Math.round(Number(p.monto) || 0), f: p.fecha, k: a.tipoPago(p) }, p.sinFecha ? { sf: true } : {})),
       meta: m ? { n: corto(m.nombre, 30), a: Math.round(Number(m.ahorrado) || 0), p: Math.round(Number(m.precio) || 0) } : null,
       musica
     };

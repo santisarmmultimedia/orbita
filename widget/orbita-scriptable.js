@@ -18,6 +18,8 @@ const TEMAS = {
   meta: { nombre: 'Meta', color: '#FFD08A', icono: 'target' },
   musica: { nombre: 'Música', color: '#F59ECF', icono: 'music.note' }
 };
+// Ícono de cada tipo de pago
+const ICONO_PAGO = { tarjeta: 'creditcard.fill', prestamo: 'building.columns.fill', servicio: 'bolt.fill', suscripcion: 'play.rectangle.fill', persona: 'person.fill', otro: 'clock.fill' };
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
@@ -296,30 +298,31 @@ function plataT(w, D, fam, T) {
 }
 
 function pagosT(w, D, fam, T) {
-  cabecera(w, T);
+  const lista0 = D.pagos || [];
+  cabecera(w, lista0[0] ? Object.assign({}, T, { icono: ICONO_PAGO[lista0[0].k] || T.icono, nombre: lista0[0].k === 'tarjeta' ? 'Pago de tarjeta' : T.nombre }) : T);
   w.addSpacer();
   const lista = D.pagos || [];
   const p = lista[0];
   if (!p) { txt(w, 'Nada pendiente', { tam: 18, peso: 'bold' }); txt(w, 'Sin pagos a la vista', { tam: 12, color: C.suave }); w.addSpacer(); return; }
-  const colorCuando = diasHasta(p.f) <= 1 ? C.alerta : C.suave;
+  const colorCuando = !p.sf && diasHasta(p.f) <= 1 ? C.alerta : C.suave;
   if (fam === 'small') {
     txt(w, p.n, { tam: 16, peso: 'bold', lineas: 2 });
     w.addSpacer(4);
     txt(w, plataCorta(p.m, D), { tam: 18, peso: 'heavy', escala: 0.5 });
-    txt(w, cuando(p.f), { tam: 12, peso: 'semibold', color: colorCuando });
+    txt(w, (p.sf ? 'sin fecha fija' : cuando(p.f)), { tam: 12, peso: 'semibold', color: colorCuando });
   } else {
     const f = fila(w);
     const c = columna(f);
     txt(c, p.n, { tam: 16, peso: 'bold', lineas: 2 });
     txt(c, plata(p.m, D), { tam: 22, peso: 'heavy', escala: 0.5 });
-    txt(c, cuando(p.f), { tam: 12, peso: 'semibold', color: colorCuando });
+    txt(c, (p.sf ? 'sin fecha fija' : cuando(p.f)), { tam: 12, peso: 'semibold', color: colorCuando });
     f.addSpacer(16);
     const otros = columna(f);
     otros.size = new Size(130, 0);
     lista.slice(1, 4).forEach((q, i) => {
       if (i) otros.addSpacer(8);
       txt(otros, q.n, { tam: 12, peso: 'semibold' });
-      txt(otros, `${plataCorta(q.m, D)} · ${cuando(q.f)}`, { tam: 12, color: C.suave });
+      txt(otros, `${plataCorta(q.m, D)} · ${(q.sf ? 'sin fecha' : cuando(q.f))}`, { tam: 12, color: C.suave });
     });
     if (lista.length < 2) txt(otros, 'Es el único pago', { tam: 12, color: C.suave });
   }
@@ -427,7 +430,7 @@ function bloqueoRect(w, D, tema, T) {
     txt(w, plata(D.libre, D), { tam: 20, peso: 'heavy', color: '#FFFFFF', escala: 0.5 });
   } else if (tema === 'pagos') {
     const p = (D.pagos || [])[0];
-    txt(f, p ? cuando(p.f) : 'Pagos', { tam: 12, peso: 'heavy', color: '#FFFFFF' });
+    txt(f, p ? (p.sf ? 'sin fecha' : cuando(p.f)) : 'Pagos', { tam: 12, peso: 'heavy', color: '#FFFFFF' });
     txt(w, p ? p.n : 'Nada pendiente', { tam: 14, peso: 'bold', color: '#FFFFFF' });
     if (p) txt(w, plata(p.m, D), { tam: 12, color: '#FFFFFF', alfa: 0.7 });
   } else if (tema === 'tareas') {

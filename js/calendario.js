@@ -263,12 +263,22 @@ Object.assign(Orbita.calendario, {
     const marca = (tipo, id) => ({ private: { orbita: 'aviso', tipo, refId: id } });
     const lista = {};
     const poner = (clave, cuerpo) => { lista[clave] = { firma: JSON.stringify(cuerpo), cuerpo }; };
-    if (av.pagos) A.todos('pagos').filter((p) => p.fecha && p.fecha >= hoy).forEach((p) => poner('pago:' + p.id, {
-      summary: `Pagar: ${p.nombre} · ${A.dineroCampo(p.monto)}`, description: 'Recordatorio de Órbita' + (p.mensual ? ' (pago de cada mes)' : ''),
+    if (av.pagos) A.todos('pagos').filter((p) => p.fecha && p.fecha >= hoy && p.monto > 0 && !p.sinFecha).forEach((p) => poner('pago:' + p.id, {
+      summary: `Pagar: ${p.nombre} · ${A.dineroCampo(p.monto)}`, description: 'Recordatorio de Órbita' + (A.tipoPago(p) === 'tarjeta' ? ' (fecha límite de pago de la tarjeta)' : p.mensual ? ' (pago de cada mes)' : ''),
       start: { dateTime: `${p.fecha}T08:00:00`, timeZone: zona }, end: { dateTime: `${p.fecha}T08:15:00`, timeZone: zona },
       reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 0 }, { method: 'popup', minutes: 24 * 60 }] }, // el mismo día 8 a. m. y el día antes
       extendedProperties: marca('pago', p.id)
     }));
+    // Tarjetas: el día del corte, para revisar el extracto
+    if (av.pagos) A.todos('pagos').filter((p) => A.tipoPago(p) === 'tarjeta' && p.corte).forEach((p) => {
+      const f = A.proximoCorte(p);
+      poner('corte:' + p.id, {
+        summary: `Corte de ${p.nombre}: revisa el extracto`, description: 'Recordatorio de Órbita · día de corte de la tarjeta',
+        start: { dateTime: `${f}T18:00:00`, timeZone: zona }, end: { dateTime: `${f}T18:15:00`, timeZone: zona },
+        reminders: { useDefault: false, overrides: [{ method: 'popup', minutes: 0 }] },
+        extendedProperties: marca('corte', p.id)
+      });
+    });
     if (av.tareas) A.todos('tareas').filter((t) => !t.hecha && t.fecha && t.fecha >= hoy).forEach((t) => poner('tarea:' + t.id, {
       summary: `Entregar: ${t.titulo}`, description: 'Tarea · recordatorio de Órbita',
       start: { dateTime: `${t.fecha}T08:00:00`, timeZone: zona }, end: { dateTime: `${t.fecha}T08:15:00`, timeZone: zona },

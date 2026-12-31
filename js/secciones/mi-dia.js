@@ -89,7 +89,8 @@ Orbita.secciones = Orbita.secciones || {};
     }
     const p = pagos[0];
     const dias = A.diasEntre(A.fecha(), p.fecha);
-    const cuando = dias < 0 ? `Vencido ${A.cuando(p.fecha)}` : dias === 0 ? 'Pago hoy' : dias === 1 ? 'Pago mañana' : `Pago en ${dias} días`;
+    const nombrePago = A.tipoPago(p) === 'tarjeta' ? 'Pago límite' : 'Pago';
+    const cuando = p.sinFecha ? 'Deuda sin fecha fija' : dias < 0 ? `Vencido ${A.cuando(p.fecha)}` : dias === 0 ? `${nombrePago} hoy` : dias === 1 ? `${nombrePago} mañana` : `${nombrePago} en ${dias} días`;
     const mes = pagos.filter((x) => A.diasEntre(A.fecha(), x.fecha) <= 30);
     const cob = A.cobertura().find((x) => x.id === p.id) || { falta: p.monto };
     const apartado = Math.max(0, p.monto - cob.falta);

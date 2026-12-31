@@ -25,11 +25,25 @@ Orbita.formularios = {
     },
     pago: {
       titulo: 'Nueva deuda', coleccion: 'pagos', icono: 'reloj',
+      // Las preguntas cambian según el tipo (si: en qué tipos sale · textos: la pregunta en cada tipo)
       campos: [
-        { id: 'nombre', texto: '¿Qué debes o tienes que pagar?', tipo: 'texto', obligatorio: true, ejemplo: 'Préstamo a Juan, plan celular…' },
-        { id: 'monto', texto: '¿Cuánto?', tipo: 'dinero', obligatorio: true },
-        { id: 'fecha', texto: '¿Cuándo vence? (puede ser en meses)', tipo: 'fecha', obligatorio: true },
-        { id: 'mensual', texto: 'Se repite cada mes', tipo: 'si-no' }
+        { id: 'tipo', texto: '¿Qué tipo es?', tipo: 'elegir', inicial: 'otro', opciones: [['tarjeta', 'Tarjeta de crédito'], ['prestamo', 'Préstamo'], ['servicio', 'Servicio o factura'], ['suscripcion', 'Suscripción'], ['persona', 'A una persona'], ['otro', 'Otro']] },
+        { id: 'nombre', texto: '¿Qué debes o tienes que pagar?', tipo: 'texto', obligatorio: true, ejemplo: 'Plan celular, matrícula…',
+          textos: { tarjeta: '¿Qué tarjeta es?', prestamo: '¿Qué préstamo es?', servicio: '¿Qué servicio?', suscripcion: '¿Qué suscripción?', persona: '¿A quién le debes?' },
+          ejemplos: { tarjeta: 'Nu, Bancolombia…', prestamo: 'Crédito de la moto', servicio: 'Luz, agua, internet…', suscripcion: 'Netflix, Spotify…', persona: 'Juan' } },
+        { id: 'monto', texto: '¿Cuánto?', tipo: 'dinero', obligatorio: true, opcionalEn: ['tarjeta'],
+          textos: { tarjeta: '¿Cuánto debes ahora? (si estás al día, déjalo vacío)', prestamo: '¿Cuánto es la cuota?', servicio: '¿Cuánto llega más o menos?', suscripcion: '¿Cuánto cuesta?', persona: '¿Cuánto le debes?' } },
+        { id: 'fecha', texto: '¿Cuándo vence? (puede ser en meses)', tipo: 'fecha', obligatorio: true, opcionalEn: ['persona'], si: ['prestamo', 'servicio', 'suscripcion', 'persona', 'otro'],
+          textos: { prestamo: '¿Cuándo es la próxima cuota?', servicio: '¿Cuándo vence?', suscripcion: '¿Cuándo te cobran?', persona: '¿Para cuándo? (opcional)' } },
+        { id: 'corte', texto: '¿Qué día del mes es el corte?', tipo: 'dia', obligatorio: true, si: ['tarjeta'] },
+        { id: 'limite', texto: '¿Qué día del mes es el pago límite?', tipo: 'dia', obligatorio: true, si: ['tarjeta'] },
+        { id: 'minimo', texto: 'Pago mínimo (opcional)', tipo: 'dinero', si: ['tarjeta'] },
+        { id: 'tasa', texto: 'Tasa de interés efectiva anual en % (opcional)', tipo: 'decimal', ejemplo: '28,5', si: ['tarjeta'] },
+        { id: 'cuotas', texto: '¿Cuántas cuotas son en total?', tipo: 'numero', obligatorio: true, ejemplo: '12', si: ['prestamo'] },
+        { id: 'pagadas', texto: '¿Cuántas llevas pagadas?', tipo: 'numero', ejemplo: '0', si: ['prestamo'] },
+        { id: 'variable', texto: 'El monto cambia cada mes', tipo: 'si-no', si: ['servicio'] },
+        { id: 'cada', texto: '¿Cada cuánto?', tipo: 'elegir', inicial: 'mes', opciones: [['mes', 'Cada mes'], ['ano', 'Cada año']], si: ['suscripcion'] },
+        { id: 'mensual', texto: 'Se repite cada mes', tipo: 'si-no', si: ['otro'] }
       ]
     },
     evento: {
@@ -74,12 +88,24 @@ Orbita.formularios = {
     (hoja) => hoja.querySelectorAll('[data-tipo]').forEach((b) => b.addEventListener('click', () => this.abrir(b.dataset.tipo))));
   },
 
+  // Si el campo depende del tipo, va dentro de una caja que se muestra u oculta
   campo(c) {
+    const html = this.campoSolo(c);
+    return c.si ? `<div class="campo-si" data-si="${c.si.join(' ')}">${html}</div>` : html;
+  },
+
+  campoSolo(c) {
     const id = 'campo-' + c.id;
-    const etiqueta = `<span class="campo__texto">${c.texto}</span>`;
+    const etiqueta = `<span class="campo__texto" data-texto="${c.id}">${c.texto}</span>`;
     switch (c.tipo) {
       case 'dinero':
-        return `<label class="campo">${etiqueta}<input class="entrada" id="${id}" name="${c.id}" inputmode="numeric" autocomplete="off" placeholder="$ 0" maxlength="17"></label>`;
+        return `<label class="campo">${etiqueta}<input class="entrada" id="${id}" name="${c.id}" inputmode="numeric" data-dinero autocomplete="off" placeholder="$ 0" maxlength="17"></label>`;
+      case 'dia':
+        return `<label class="campo">${etiqueta}<input class="entrada" id="${id}" name="${c.id}" inputmode="numeric" autocomplete="off" placeholder="Del 1 al 31" maxlength="2"></label>`;
+      case 'numero':
+        return `<label class="campo">${etiqueta}<input class="entrada" id="${id}" name="${c.id}" inputmode="numeric" autocomplete="off" placeholder="${c.ejemplo || ''}" maxlength="3"></label>`;
+      case 'decimal':
+        return `<label class="campo">${etiqueta}<input class="entrada" id="${id}" name="${c.id}" inputmode="decimal" autocomplete="off" placeholder="${c.ejemplo || ''}" maxlength="5"></label>`;
       case 'fecha':
         return `<label class="campo">${etiqueta}<input class="entrada" id="${id}" name="${c.id}" type="date" value="${c.hoy ? Orbita.almacen.fecha() : ''}"></label>`;
       case 'hora':
@@ -205,7 +231,9 @@ Orbita.formularios = {
           if (c.tipo === 'dias') form.querySelectorAll('[data-dia]').forEach((b) => b.setAttribute('aria-pressed', v.includes(Number(b.dataset.dia))));
           else if (c.tipo === 'elegir') form.querySelectorAll(`[data-elegir="${c.id}"]`).forEach((b) => b.setAttribute('aria-pressed', b.dataset.valor === String(v)));
           else if (c.tipo === 'si-no') form.elements[c.id].checked = Boolean(v);
-          else if (c.tipo === 'dinero') form.elements[c.id].value = Orbita.almacen.dineroCampo(v);
+          else if (c.tipo === 'dinero') form.elements[c.id].value = v ? Orbita.almacen.dineroCampo(v) : '';
+          else if (c.tipo === 'fecha' && relleno.sinFecha) form.elements[c.id].value = '';
+          else if (c.tipo === 'decimal') form.elements[c.id].value = String(v).replace('.', ',');
           else if (form.elements[c.id]) form.elements[c.id].value = v;
         });
       }
@@ -215,9 +243,25 @@ Orbita.formularios = {
           Orbita.almacen.quitar(def.coleccion, existente.id);
         });
       }
+      // Preguntas según el tipo: muestra las que van y cambia sus textos
+      const tipoElegido = () => (form.querySelector('[data-elegir="tipo"][aria-pressed="true"]') || {}).dataset?.valor;
+      const ajustarTipo = () => {
+        if (!def.campos.some((c) => c.si || c.textos)) return;
+        const t = tipoElegido();
+        form.querySelectorAll('[data-si]').forEach((caja) => { caja.hidden = !caja.dataset.si.split(' ').includes(t); });
+        def.campos.forEach((c) => {
+          const et = form.querySelector(`[data-texto="${c.id}"]`);
+          if (et && c.textos) et.textContent = c.textos[t] || c.texto;
+          if (c.ejemplos && form.elements[c.id]) form.elements[c.id].placeholder = c.ejemplos[t] || c.ejemplo || '';
+        });
+      };
+      const visible = (c) => !c.si || c.si.includes(tipoElegido());
+      if (tipo === 'pago' && relleno && !relleno.tipo) form.querySelectorAll('[data-elegir="tipo"]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.valor === 'otro'));
+      ajustarTipo();
       // Botones de elegir y días
       form.querySelectorAll('[data-elegir]').forEach((b) => b.addEventListener('click', () => {
         form.querySelectorAll(`[data-elegir="${b.dataset.elegir}"]`).forEach((x) => x.setAttribute('aria-pressed', x === b));
+        if (b.dataset.elegir === 'tipo') ajustarTipo();
       }));
       form.querySelectorAll('[data-dia]').forEach((b) => b.addEventListener('click', () => {
         b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
@@ -226,7 +270,7 @@ Orbita.formularios = {
       const mismo = form.querySelector('[data-mismo]');
       if (mismo) mismo.addEventListener('change', () => this.filasHorario(form));
       // Dinero: muestra los puntos de mil mientras escribes
-      form.querySelectorAll('[inputmode="numeric"]').forEach((input) => input.addEventListener('input', () => {
+      form.querySelectorAll('[data-dinero]').forEach((input) => input.addEventListener('input', () => {
         const n = input.value.replace(/\D/g, '');
         input.value = n ? Orbita.almacen.dineroCampo(Number(n.slice(0, 12))) : ''; // máximo 12 cifras
       }));
@@ -239,6 +283,7 @@ Orbita.formularios = {
         const faltan = [];
         def.campos.forEach((c) => {
           if (c.tipo === 'horario') { this.leerHorario(form, datos, faltan); return; }
+          if (!visible(c)) return; // esa pregunta no va con este tipo
           let valor;
           if (c.tipo === 'dias') valor = [...form.querySelectorAll('[data-dia][aria-pressed="true"]')].map((b) => Number(b.dataset.dia));
           else if (c.tipo === 'elegir') {
@@ -247,14 +292,22 @@ Orbita.formularios = {
           }
           else if (c.tipo === 'si-no') valor = form.elements[c.id].checked;
           else if (c.tipo === 'dinero') valor = Number((form.elements[c.id].value || '').replace(/\D/g, '')) || 0;
+          else if (c.tipo === 'dia' || c.tipo === 'numero') { const t = form.elements[c.id].value.replace(/\D/g, ''); valor = t === '' ? '' : Number(t); }
           else valor = form.elements[c.id] ? form.elements[c.id].value.trim() : '';
-          const vacio = c.tipo === 'dias' ? !valor.length : c.tipo === 'dinero' ? !valor : !valor;
-          if (c.obligatorio && vacio) faltan.push(c.texto.replace(/\?|¿/g, '').toLowerCase());
+          const vacio = c.tipo === 'dias' ? !valor.length : c.tipo === 'dinero' ? !valor : valor === '' || valor == null;
+          const pregunta = (c.textos && c.textos[tipoElegido()]) || c.texto;
+          if (c.obligatorio && vacio && !(c.opcionalEn || []).includes(tipoElegido())) faltan.push(pregunta.replace(/\?|¿|\(.*\)/g, '').trim().toLowerCase());
+          if (c.tipo === 'dia' && valor !== '' && (valor < 1 || valor > 31)) faltan.push(pregunta.replace(/\?|¿/g, '').toLowerCase() + ' (del 1 al 31)');
           datos[c.id] = valor;
         });
         const error = form.querySelector('.formulario__error');
         if (faltan.length) {
           error.textContent = 'Falta: ' + faltan.join(', ') + '.';
+          error.hidden = false;
+          return;
+        }
+        if (tipo === 'pago' && datos.tipo === 'prestamo' && datos.cuotas && (datos.pagadas || 0) >= datos.cuotas) {
+          error.textContent = 'Si ya pagaste todas las cuotas, ese préstamo está terminado.';
           error.hidden = false;
           return;
         }
@@ -266,12 +319,13 @@ Orbita.formularios = {
         Orbita.app.cerrarHoja();
         if (opciones.antes) opciones.antes();
         let nuevo;
+        if (tipo === 'pago') Object.assign(datos, Orbita.almacen.normalizarPago(datos));
         if (existente) Orbita.almacen.actualizar(def.coleccion, existente.id, datos);
         else if (tipo === 'gasto') nuevo = Orbita.almacen.registrarGasto(datos); // le resta a su bolsillo
         else if (tipo === 'meta') nuevo = Orbita.almacen.agregar('metas', Object.assign(datos, { ahorrado: 0 }));
         else nuevo = Orbita.almacen.agregar(def.coleccion, datos);
         // Una deuda, pago o meta nueva: si tienes dinero libre, te ofrece apartar
-        if (tipo === 'pago' && !existente && Orbita.finanzas) setTimeout(() => Orbita.finanzas.ofrecerApartar(), 60);
+        if (tipo === 'pago' && !existente && datos.monto > 0 && Orbita.finanzas) setTimeout(() => Orbita.finanzas.ofrecerApartar(), 60);
         if (tipo === 'meta' && !existente && Orbita.finanzas) setTimeout(() => Orbita.finanzas.ofrecerMeta(nuevo.id), 60);
         if (alGuardar) alGuardar(nuevo);
       });

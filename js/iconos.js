@@ -29,6 +29,8 @@ window.Orbita = window.Orbita || {};
     alcancia: '<path d="M5 11a7 6 0 0 1 12.5-3.5L21 7v4l-2 1a6.8 6 0 0 1-2 3.5V19h-3v-2h-4v2H7v-3.5A6 6 0 0 1 5 11z"/><path d="M15.5 10.5h.1"/>',
     calendario: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     clase: '<rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9.5h17M9 9.5V20"/>',
+    tarjeta: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18"/><path d="M7 15h4"/>',
+    rayo: '<path d="M13 3 5 13.5h6L10.5 21 19 10h-6z"/>',
     persona: '<circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/>',
     entra: '<path d="M12 4v14"/><path d="m6 12 6 6 6-6"/>',
     sale: '<path d="M12 20V6"/><path d="m6 12 6-6 6 6"/>',

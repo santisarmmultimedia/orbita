@@ -305,30 +305,76 @@ Orbita.secciones = Orbita.secciones || {};
   /* ---------- Pagar una deuda (con Sí / No y Deshacer) ---------- */
 
   // Marca pagada y deja deshacerlo desde el aviso
-  function pagar(id) {
+  function pagar(id, cuanto) {
     const deuda = A.todos('pagos').find((x) => x.id === id);
     if (!deuda) return;
     const antes = A.foto();
-    A.marcarPagado(id);
-    Orbita.app.avisar(`${deuda.nombre}: pagado.${deuda.mensual ? ' Pasó al otro mes.' : ''}`, {
+    const r = A.marcarPagado(id, cuanto);
+    const queda = (A.todos('pagos').find((x) => x.id === id) || {}).monto || 0;
+    const textos = {
+      terminado: `¡Terminaste de pagar ${deuda.nombre}!`,
+      'al-dia': `${deuda.nombre}: al día hasta el próximo extracto.`,
+      queda: `Pagaste el mínimo de ${deuda.nombre}. Quedan ${A.dinero(queda)} para el otro mes.`,
+      'otro-mes': `${deuda.nombre}: pagado. Pasó al otro mes.`,
+      'otro-ano': `${deuda.nombre}: pagado. Pasó al otro año.`
+    };
+    Orbita.app.avisar(textos[r] || `${deuda.nombre}: pagado.`, {
       texto: 'Deshacer',
       alTocar: () => { A.restaurar(antes); Orbita.app.avisar('Listo, quedó como antes.'); }
     });
   }
 
+  // Abonar una parte a una deuda
+  function abonar(id) {
+    const deuda = A.todos('pagos').find((x) => x.id === id);
+    if (!deuda) return;
+    Orbita.app.abrirHoja('Abonar a ' + deuda.nombre, () => `
+      <form class="formulario" novalidate>
+        <p class="nota" style="margin: 0">Debes ${A.dinero(deuda.monto)}. Lo que abones sale de tus bolsillos (primero de Pagos y deudas).</p>
+        <label class="campo"><span class="campo__texto">¿Cuánto abonas?</span><input class="entrada entrada--grande" name="monto" inputmode="numeric" autocomplete="off" placeholder="$ 0"></label>
+        <p class="formulario__error" role="alert" hidden></p>
+        <button class="boton boton--principal" type="submit">Abonar</button>
+      </form>`,
+    (hoja) => {
+      const form = hoja.querySelector('form');
+      const campo = form.elements.monto;
+      campo.addEventListener('input', () => { const n = campo.value.replace(/\D/g, ''); campo.value = n ? A.dineroCampo(Number(n.slice(0, 12))) : ''; });
+      setTimeout(() => campo.focus(), 50);
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const monto = Number(campo.value.replace(/\D/g, '')) || 0;
+        const error = form.querySelector('.formulario__error');
+        if (!monto) { error.textContent = 'Escribe cuánto abonas.'; error.hidden = false; return; }
+        Orbita.app.cerrarHoja();
+        const antes = A.foto();
+        const queda = A.abonar(id, monto);
+        Orbita.app.avisar(queda ? `Abonaste ${A.dinero(Math.min(monto, deuda.monto))}. Quedan ${A.dinero(queda)}.` : `¡Terminaste de pagar ${deuda.nombre}!`, {
+          texto: 'Deshacer',
+          alTocar: () => { A.restaurar(antes); Orbita.app.avisar('Listo, quedó como antes.'); }
+        });
+      });
+    });
+  }
+
   // Botón Pagué → "¿Pagaste? Sí / No". Si no tocas nada en 5 segundos, vuelve a como estaba.
   function conectarPague(zona) {
+    zona.querySelectorAll('[data-abonar]').forEach((b) => b.addEventListener('click', () => abonar(b.dataset.abonar)));
     zona.querySelectorAll('[data-pague]').forEach((b) => b.addEventListener('click', () => {
       const id = b.dataset.pague;
+      const deuda = A.todos('pagos').find((x) => x.id === id) || {};
+      // Tarjeta con pago mínimo: ¿pagaste todo o solo el mínimo?
+      const conMinimo = A.tipoPago(deuda) === 'tarjeta' && deuda.minimo > 0 && deuda.minimo < deuda.monto;
       const caja = document.createElement('span');
       caja.className = 'fin-confirmar';
-      caja.innerHTML = '<span>¿Pagaste?</span><button type="button" class="fin-confirmar__si">Sí</button><button type="button" class="fin-confirmar__no">No</button>';
+      caja.innerHTML = conMinimo
+        ? '<span>¿Cuánto?</span><button type="button" class="fin-confirmar__si" data-cuanto="todo">Todo</button><button type="button" class="fin-confirmar__si" data-cuanto="minimo">Mínimo</button><button type="button" class="fin-confirmar__no">No</button>'
+        : '<span>¿Pagaste?</span><button type="button" class="fin-confirmar__si" data-cuanto="todo">Sí</button><button type="button" class="fin-confirmar__no">No</button>';
       b.replaceWith(caja);
       const volver = () => { if (caja.isConnected) caja.replaceWith(b); };
-      const tiempo = setTimeout(volver, 5000);
+      const tiempo = setTimeout(volver, conMinimo ? 8000 : 5000);
       caja.querySelector('.fin-confirmar__no').addEventListener('click', () => { clearTimeout(tiempo); volver(); b.focus(); });
-      caja.querySelector('.fin-confirmar__si').addEventListener('click', () => { clearTimeout(tiempo); pagar(id); });
-      caja.querySelector('.fin-confirmar__si').focus();
+      caja.querySelectorAll('[data-cuanto]').forEach((x) => x.addEventListener('click', () => { clearTimeout(tiempo); pagar(id, x.dataset.cuanto); }));
+      caja.querySelector('[data-cuanto]').focus();
     }));
   }
 
@@ -400,11 +446,7 @@ Orbita.secciones = Orbita.secciones || {};
     const pagados = A.todos('pagados').slice().reverse();
     return `<button class="boton boton--principal" type="button" data-nuevo-pago>+ Agregar deuda</button>
       <h4 class="mov__dia">Por pagar · ${A.dinero(d.total)}</h4>
-      ${d.lista.length ? `<ul class="fin-lista">${d.lista.map((p) => `<li class="fin-deuda">
-        <span class="fin-deuda__info fin-lista__nombre">${esc(p.nombre)}<small>${p.dias < 0 ? 'Vencida' : A.cuando(p.fecha)} · ${A.fechaCorta(p.fecha)} · ${p.falta ? 'falta ' + A.dineroCorto(p.falta) : 'apartado'}</small></span>
-        <strong>${A.dinero(p.monto)}</strong>
-        <button type="button" class="boton boton--pastilla fin-deuda__pague" data-pague="${p.id}">Pagué</button>
-      </li>`).join('')}</ul>` : '<p class="nota">No debes nada.</p>'}
+      ${d.lista.length || filasAlDia() ? `<ul class="fin-lista">${d.lista.map(filaDeuda).join('')}${filasAlDia()}</ul>` : '<p class="nota">No debes nada.</p>'}
       <h4 class="mov__dia">Ya pagadas</h4>
       ${pagados.length ? `<ul class="movs">${pagados.map((p) => `<li class="mov mov--pago"><span class="mov__icono" aria-hidden="true">${Orbita.icono('check')}</span>
         <span class="mov__texto"><strong>${esc(p.nombre)}</strong><small>Pagada el ${A.fechaCorta(p.fecha)} · vencía el ${A.fechaCorta(p.vencia)}</small></span>
@@ -453,6 +495,7 @@ Orbita.secciones = Orbita.secciones || {};
     caja.querySelectorAll('[data-mov]').forEach((b) => b.addEventListener('click', () => abrirMovimiento(b.dataset.mov)));
     if (estadoDinero.pestana === 'ajustar') conectarAjustar(caja);
     caja.querySelectorAll('[data-nuevo-pago]').forEach((b) => b.addEventListener('click', () => Orbita.formularios.abrir('pago')));
+    caja.querySelectorAll('[data-editar-pago]').forEach((b) => b.addEventListener('click', () => Orbita.formularios.abrir('pago', null, A.todos('pagos').find((x) => x.id === b.dataset.editarPago))));
     conectarPague(caja);
     const form = caja.querySelector('#form-mover');
     if (form) {
@@ -785,33 +828,75 @@ Orbita.secciones = Orbita.secciones || {};
     });
   }
 
+  // Una fila de pago o deuda: ícono del tipo, nombre, cuándo, detalle del tipo, monto y botones
+  function filaDeuda(p) {
+    const t = A.tipoPago(p);
+    const cuando = p.sinFecha ? 'Sin fecha fija' : p.dias < 0 ? 'Vencida' : `${A.cuando(p.fecha)} · ${A.fechaCorta(p.fecha)}`;
+    const detalle = A.detallePago(p);
+    const extra = [];
+    if (t === 'tarjeta') {
+      const compra = A.compraHoyPaga(p);
+      if (compra) extra.push(`Si compras hoy, lo pagas el ${A.fechaCorta(compra)}`);
+      const interes = A.interesMinimo(p);
+      if (interes) extra.push(`Si pagas solo el mínimo (${A.dineroCorto(p.minimo)}), te cobran unos ${A.dinero(interes)} de intereses`);
+    }
+    if (t === 'prestamo' && p.cuotas) extra.push(`Te faltan ${A.dinero(p.monto * (p.cuotas - (p.pagadas || 0)))} en total`);
+    const puedeAbonar = t === 'persona' || t === 'tarjeta' || (t === 'otro' && !p.mensual);
+    return `<li class="fin-deuda">
+      <span class="fin-deuda__icono" aria-hidden="true">${Orbita.icono(A.TIPOS_PAGO[t].icono, 16)}</span>
+      <div class="fin-deuda__cuerpo">
+        <button type="button" class="fin-deuda__info" data-editar-pago="${p.id}" aria-label="Editar ${esc(p.nombre)}">
+          <span class="fin-deuda__fila"><span class="fin-deuda__nombre">${esc(p.nombre)}</span><strong>${A.dinero(p.monto)}</strong></span>
+          <span class="fin-deuda__fila"><small>${cuando}</small><small>${p.falta ? 'falta ' + A.dineroCorto(p.falta) : 'apartado'}</small></span>
+          ${detalle ? `<small class="fin-deuda__extra">${esc(detalle)}</small>` : ''}
+          ${extra.map((x) => `<small class="fin-deuda__extra">${esc(x)}</small>`).join('')}
+        </button>
+        <span class="fin-deuda__botones">
+          <button type="button" class="boton boton--pastilla fin-deuda__pague" data-pague="${p.id}" aria-label="Marcar ${esc(p.nombre)} como pagada">Pagué</button>
+          ${puedeAbonar ? `<button type="button" class="boton boton--pastilla fin-deuda__abonar" data-abonar="${p.id}" aria-label="Abonar a ${esc(p.nombre)}">Abonar</button>` : ''}
+        </span>
+      </div>
+    </li>`;
+  }
+
+  // Tarjetas de crédito al día ($ 0): solo se recuerdan el corte y el límite
+  function filasAlDia() {
+    return A.todos('pagos').filter((p) => A.tipoPago(p) === 'tarjeta' && !(p.monto > 0)).map((p) => `<li class="fin-deuda">
+      <span class="fin-deuda__icono" aria-hidden="true">${Orbita.icono('tarjeta', 16)}</span>
+      <div class="fin-deuda__cuerpo">
+        <button type="button" class="fin-deuda__info" data-editar-pago="${p.id}" aria-label="Poner el extracto de ${esc(p.nombre)}">
+          <span class="fin-deuda__fila"><span class="fin-deuda__nombre">${esc(p.nombre)}</span><strong>Al día</strong></span>
+          <small>${p.corte ? `Próximo corte el ${A.fechaCorta(A.proximoCorte(p))}` : 'Tarjeta de crédito'}</small>
+          <small class="fin-deuda__extra">Cuando llegue el extracto, toca para poner cuánto debes</small>
+        </button>
+      </div>
+    </li>`).join('');
+  }
+
   // Tarjeta fija: pagos y deudas
   function tarjetaDeudas() {
     const d = A.estadoDeudas();
     if (!d.lista.length) {
+      const alDia = filasAlDia();
       return `<section class="fin-tarjeta">
         <div class="fin-tarjeta__cabeza"><span class="etiqueta">Pagos y deudas</span>
           <button class="boton boton--pastilla" type="button" data-nuevo-pago>+ Agregar deuda</button></div>
         <p class="nota" style="margin: 0">No debes nada. Anota tus pagos y deudas, aunque sean para dentro de meses.</p>
+        ${alDia ? `<ul class="fin-lista">${alDia}</ul>` : ''}
       </section>`;
     }
     return `<section class="fin-tarjeta">
       <div class="fin-tarjeta__cabeza"><span class="etiqueta">Pagos y deudas</span>
         <button class="boton boton--pastilla" type="button" data-nuevo-pago>+ Agregar deuda</button></div>
       <div class="fin-cifras">
-        <div><span>Debes</span><strong>${A.dinero(d.total)}</strong></div>
-        <div><span>Apartado</span><strong>${A.dinero(d.apartado)}</strong></div>
-        <div><span>Falta</span><strong class="${d.falta ? 'fin-rojo' : ''}">${A.dinero(d.falta)}</strong></div>
+        <div><span>Debes</span><strong>${A.dineroCorto(d.total)}</strong></div>
+        <div><span>Apartado</span><strong>${A.dineroCorto(d.apartado)}</strong></div>
+        <div><span>Falta</span><strong class="${d.falta ? 'fin-rojo' : ''}">${A.dineroCorto(d.falta)}</strong></div>
       </div>
       <div class="fin-barra" role="img" aria-label="${Math.round((d.apartado / d.total) * 100)} % apartado"><i style="width: ${(d.apartado / d.total) * 100}%"></i></div>
       <ul class="fin-lista">
-        ${d.lista.map((p) => `<li class="fin-deuda">
-          <button type="button" class="fin-deuda__info" data-editar-pago="${p.id}" aria-label="Editar ${esc(p.nombre)}">
-            <span class="fin-lista__nombre">${esc(p.nombre)}<small>${p.dias < 0 ? 'Vencida' : A.cuando(p.fecha)} · ${A.fechaCorta(p.fecha)}${p.mensual ? ' · cada mes' : ''}</small></span>
-            <strong>${A.dinero(p.monto)}<small>${p.falta ? 'falta ' + A.dineroCorto(p.falta) : 'apartado'}</small></strong>
-          </button>
-          <button type="button" class="boton boton--pastilla fin-deuda__pague" data-pague="${p.id}" aria-label="Marcar ${esc(p.nombre)} como pagada">Pagué</button>
-        </li>`).join('')}
+        ${d.lista.map(filaDeuda).join('')}
+        ${filasAlDia()}
       </ul>
     </section>`;
   }

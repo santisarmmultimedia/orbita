@@ -1039,3 +1039,23 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 
 /* ---------- Tercer nivel de texto: ayudas dentro de los campos ---------- */
 .entrada::placeholder { color: var(--texto-3); opacity: 1; }
+
+/* ---------- Formulario: preguntas que dependen del tipo ---------- */
+.campo-si { display: contents; }
+.campo-si[hidden] { display: none; }
+
+/* ---------- Pagos y deudas por tipo ---------- */
+.fin-deuda { align-items: flex-start; gap: 16px; }
+.fin-deuda__icono { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-top: 8px; border-radius: 999px; background: var(--superficie-2, rgba(127, 127, 160, 0.14)); color: var(--acento); }
+.fin-deuda__cuerpo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fin-lista .fin-deuda__info { display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; padding: 8px 0 8px; }
+.fin-deuda__fila { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.fin-deuda__nombre { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fin-deuda__fila small { flex: none; }
+.fin-deuda__fila small:first-child { flex: 1; min-width: 0; }
+.fin-lista .fin-deuda__extra { color: var(--texto-3); }
+.fin-deuda__botones { display: flex; gap: 8px; padding: 0 0 16px; flex-wrap: wrap; }
+.fin-lista .fin-deuda__abonar { width: auto; flex: none; padding: 0 16px; min-height: 32px; border-radius: 999px; border: 1px solid var(--borde); background: transparent; color: var(--texto); font-weight: 600; justify-content: center; }
+.fin-lista .fin-confirmar { flex-wrap: wrap; }
+.asis-fila [data-solo][hidden] { display: none; }
+[data-modo="claro"] .fin-rojo { color: #C62828; }

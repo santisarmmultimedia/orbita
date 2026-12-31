@@ -79,9 +79,21 @@ Orbita.app = {
       ...A.tareasPendientes().filter((t) => cerca(t.fecha)).map((t) => `${t.titulo} es para ${cuando(t.fecha)}`),
       ...A.todos('eventos').filter((e) => e.fecha === hoy).map((e) => `Hoy: ${e.titulo}${e.hora ? ' a las ' + A.hora(e.hora) : ''}`)
     ];
-    if (!cosas.length) return;
+    if (!cosas.length) { this.preguntarSuscripcion(); return; }
     Orbita.datos.guardar('nube-aviso-dia', hoy);
     this.avisar(cosas.length === 1 ? cosas[0] : `${cosas[0]} y ${cosas.length - 1} cosa(s) más`, { texto: 'Ver', alTocar: () => this.irA('miDia') });
+  },
+
+  // Cada 3 meses, en un día sin otros avisos: ¿sigues usando esa suscripción?
+  preguntarSuscripcion() {
+    const A = Orbita.almacen;
+    const hoy = A.fecha();
+    const s = A.todos('pagos').find((p) => A.tipoPago(p) === 'suscripcion' && A.diasEntre(p.revisada || hoy, hoy) >= 90);
+    if (!s) return;
+    Orbita.datos.guardar('nube-aviso-dia', hoy);
+    A.actualizar('pagos', s.id, { revisada: hoy });
+    const ano = s.cada === 'ano' ? s.monto : s.monto * 12;
+    this.avisar(`¿Sigues usando ${s.nombre}? Te cuesta ${A.dineroCorto(ano)} al año.`, { texto: 'Revisar', alTocar: () => Orbita.formularios.abrir('pago', null, A.todos('pagos').find((p) => p.id === s.id)) });
   },
 
   async activarAvisos(activar) {

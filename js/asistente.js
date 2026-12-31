@@ -113,7 +113,7 @@ window.Orbita = window.Orbita || {};
       return `- ${clave}: ${a.dinero(suma(g))}${g.length ? ' (' + Object.entries(cat).sort((x, y) => y[1] - x[1]).map(([c, m]) => `${c} ${a.dinero(m)}`).join(', ') + ')' : ''}`;
     });
     const ultimos = gastos.slice(-15).reverse().map((g) => `- [${g.id}] ${corto(g.descripcion)} ${a.dinero(g.monto)} ${g.categoria} ${g.fecha}`);
-    const pagos = a.pagosPendientes().slice(0, 10).map((p) => `- [${p.id}] ${corto(p.nombre)}: ${a.dinero(p.monto)} vence ${p.fecha}${p.mensual ? ' (cada mes)' : ''}`);
+    const pagos = a.todos('pagos').slice(0, 12).map((p) => `- [${p.id}] ${a.TIPOS_PAGO[a.tipoPago(p)].nombre}: ${corto(p.nombre)}, ${p.monto > 0 ? a.dinero(p.monto) : 'al día'}, ${p.sinFecha ? 'sin fecha fija' : 'vence ' + p.fecha}. ${a.detallePago(p)}${a.tipoPago(p) === 'tarjeta' && a.compraHoyPaga(p) ? '. Si compra hoy con ella, lo paga el ' + a.compraHoyPaga(p) : ''}`);
     const metas = a.todos('metas').slice(0, 8).map((m) => `- [${m.id}] ${corto(m.nombre)}: llevas ${a.dinero(m.ahorrado || 0)} de ${a.dinero(m.precio)}${m.fecha ? ' para ' + m.fecha : ''}`);
     const ent = a.todos('entretenimiento');
     const nombres = { visto: 'vista', porVer: 'por ver', viendo: 'viendo', terminada: 'terminada', pendiente: 'pendiente', leyendo: 'leyendo', terminado: 'terminado', quiero: 'quiere leer' };
@@ -196,11 +196,20 @@ ${contexto()}`;
       hora: { type: 'STRING', description: 'HH:MM en 24 h (opcional)' },
       tipo: { type: 'STRING', enum: ['salida', 'cita', 'reunion', 'trabajo', 'otro'] },
       repite: { type: 'STRING', enum: ['no', 'semana', 'mes'] } }, required: ['titulo', 'fecha'] } },
-    { name: 'anotar_pago', description: 'Una deuda o un pago que tiene que hacer (con fecha de vencimiento).', parameters: { type: 'OBJECT', properties: {
-      nombre: { type: 'STRING' },
-      monto: { type: 'NUMBER' },
-      fecha: { type: 'STRING', description: 'Cuándo vence, AAAA-MM-DD' },
-      mensual: { type: 'BOOLEAN', description: 'Si se repite cada mes' } }, required: ['nombre', 'monto', 'fecha'] } },
+    { name: 'anotar_pago', description: 'Una deuda o un pago que tiene que hacer. Elige el tipo: tarjeta de crédito (con día de corte y día límite de pago), préstamo (cuota mensual y número de cuotas), servicio o factura (luz, agua, internet, celular), suscripción (Netflix, Spotify), deuda con una persona, u otro.', parameters: { type: 'OBJECT', properties: {
+      tipo: { type: 'STRING', enum: ['tarjeta', 'prestamo', 'servicio', 'suscripcion', 'persona', 'otro'] },
+      nombre: { type: 'STRING', description: 'Qué es o a quién le debe (ej: Nu, Netflix, Juan)' },
+      monto: { type: 'NUMBER', description: 'Cuánto debe (tarjeta), la cuota (préstamo) o lo que cuesta (servicio, suscripción)' },
+      fecha: { type: 'STRING', description: 'Cuándo vence, AAAA-MM-DD (en tarjeta no hace falta; en persona es opcional)' },
+      mensual: { type: 'BOOLEAN', description: 'Si se repite cada mes (para tipo otro)' },
+      corte: { type: 'NUMBER', description: 'Tarjeta: día del mes del corte (1-31)' },
+      limite: { type: 'NUMBER', description: 'Tarjeta: día del mes del pago límite (1-31)' },
+      minimo: { type: 'NUMBER', description: 'Tarjeta: pago mínimo (opcional)' },
+      tasa: { type: 'NUMBER', description: 'Tarjeta: tasa efectiva anual en % (opcional)' },
+      cuotas: { type: 'NUMBER', description: 'Préstamo: número total de cuotas' },
+      pagadas: { type: 'NUMBER', description: 'Préstamo: cuotas ya pagadas' },
+      variable: { type: 'BOOLEAN', description: 'Servicio: si el monto cambia cada mes' },
+      cada: { type: 'STRING', enum: ['mes', 'ano'], description: 'Suscripción: cada mes o cada año' } }, required: ['nombre'] } },
     { name: 'anotar_meta', description: 'Algo para lo que quiere ahorrar o comprar.', parameters: { type: 'OBJECT', properties: {
       nombre: { type: 'STRING' },
       precio: { type: 'NUMBER' },
@@ -265,7 +274,12 @@ ${contexto()}`;
         return { tipo: 'evento', datos: d };
       }
       case 'anotar_pago': {
-        const d = { nombre: texto(a.nombre) || 'Pago', monto: plata(a.monto), fecha: fechaOk(a.fecha), mensual: Boolean(a.mensual) };
+        const t = A().TIPOS_PAGO[a.tipo] ? a.tipo : 'otro';
+        const d = A().normalizarPago({ tipo: t, nombre: texto(a.nombre) || 'Pago', monto: plata(a.monto), fecha: fechaOk(a.fecha), mensual: Boolean(a.mensual),
+          corte: a.corte, limite: a.limite, minimo: plata(a.minimo), tasa: a.tasa, cuotas: a.cuotas, pagadas: a.pagadas, variable: Boolean(a.variable), cada: a.cada });
+        Object.keys(d).forEach((k) => d[k] === undefined && delete d[k]);
+        if (t === 'tarjeta') return d.corte && d.limite ? { tipo: 'pago', datos: d } : null;
+        if (t === 'prestamo' && !d.cuotas) return null;
         return d.monto && d.fecha ? { tipo: 'pago', datos: d } : null;
       }
       case 'anotar_meta': {
@@ -351,7 +365,7 @@ ${contexto()}`;
       case 'ingreso': return { titulo: 'Llegó dinero', lineas: [a.dinero(d.monto), d.de ? 'De ' + d.de : '', 'Luego eliges cómo repartirlo'] };
       case 'tarea': return { titulo: 'Tarea', lineas: [d.titulo, d.fecha ? 'Para ' + cuando(d.fecha) : '', `Tarda ~${a.minutos(d.duracion)}`] };
       case 'evento': return { titulo: 'Evento', lineas: [d.titulo, `${cuando(d.fecha)}${d.hora ? ' · ' + a.hora(d.hora) : ''}`, d.repite === 'semana' ? 'Cada semana' : d.repite === 'mes' ? 'Cada mes' : ''] };
-      case 'pago': return { titulo: 'Deuda o pago', lineas: [d.nombre, a.dinero(d.monto), `Vence ${cuando(d.fecha)}${d.mensual ? ' · cada mes' : ''}`] };
+      case 'pago': return { titulo: a.TIPOS_PAGO[a.tipoPago(d)].nombre, lineas: [d.nombre, a.dinero(d.monto), d.sinFecha ? 'Sin fecha fija' : `${a.tipoPago(d) === 'tarjeta' ? 'Pago límite' : 'Vence'} ${cuando(d.fecha)}`, a.detallePago(d)].filter(Boolean) };
       case 'meta': return { titulo: d.tipo === 'ahorro' ? 'Meta de ahorro' : 'Meta de compra', lineas: [d.nombre, a.dinero(d.precio), d.fecha ? 'Para ' + cuando(d.fecha) : ''] };
       case 'clase': return { titulo: 'Clase', lineas: [d.nombre, d.dias.map((x) => a.DIAS[x]).join(', '), `${a.hora(d.inicio)} a ${a.hora(d.fin)}${d.aula ? ' · ' + d.aula : ''}`] };
       case 'entretenimiento': {
@@ -387,7 +401,7 @@ ${contexto()}`;
     if (p.tipo === 'gasto') a.registrarGasto(d);
     else if (p.tipo === 'tarea') a.agregar('tareas', d);
     else if (p.tipo === 'evento') a.agregar('eventos', d);
-    else if (p.tipo === 'pago') { a.agregar('pagos', d); if (Orbita.finanzas) setTimeout(() => Orbita.finanzas.ofrecerApartar(), 60); }
+    else if (p.tipo === 'pago') { a.agregar('pagos', d); if (d.monto > 0 && Orbita.finanzas) setTimeout(() => Orbita.finanzas.ofrecerApartar(), 60); }
     else if (p.tipo === 'meta') { const m = a.agregar('metas', Object.assign(d, { ahorrado: 0 })); if (Orbita.finanzas) setTimeout(() => Orbita.finanzas.ofrecerMeta(m.id), 60); }
     else if (p.tipo === 'clase') a.agregar('clases', d);
     else if (p.tipo === 'entretenimiento' || p.tipo === 'reco') Orbita.entretenimiento.guardarDesdeAsistente(p.base || d, p.tipo === 'reco' ? { estado: 'quiero' } : d);
@@ -596,12 +610,22 @@ ${contexto()}`;
     }
     return tipo === 'deuda'
       ? `<div class="asis-fila" data-fila="deuda">
+          <label class="campo"><span class="campo__texto">Tipo</span><select class="entrada" name="d_tipo_${k}" data-tipo-deuda>
+            ${Object.entries(A().TIPOS_PAGO).map(([id, t]) => `<option value="${id}" ${id === 'otro' ? 'selected' : ''}>${t.nombre}</option>`).join('')}</select></label>
           <label class="campo"><span class="campo__texto">¿Qué es?</span><input class="entrada" name="d_nombre_${k}" maxlength="40" placeholder="Plan del celular"></label>
           <div class="horario__horas">
-            <label class="campo"><span class="campo__texto">¿Cuánto?</span><input class="entrada" name="d_monto_${k}" inputmode="numeric" data-plata placeholder="$ 0"></label>
-            <label class="campo"><span class="campo__texto">¿Para cuándo?</span><input class="entrada" type="date" name="d_fecha_${k}" min="${hoy}" value="${hoy}"></label>
+            <label class="campo"><span class="campo__texto" data-txt-monto>¿Cuánto?</span><input class="entrada" name="d_monto_${k}" inputmode="numeric" data-plata placeholder="$ 0"></label>
+            <label class="campo" data-solo="prestamo servicio suscripcion persona otro"><span class="campo__texto">¿Para cuándo?</span><input class="entrada" type="date" name="d_fecha_${k}" min="${hoy}" value="${hoy}"></label>
           </div>
-          <label class="campo campo--fila"><input type="checkbox" class="casilla" name="d_mensual_${k}"><span class="campo__texto">Se paga cada mes</span></label>
+          <div class="horario__horas" data-solo="tarjeta" hidden>
+            <label class="campo"><span class="campo__texto">Día de corte</span><input class="entrada" name="d_corte_${k}" inputmode="numeric" maxlength="2" placeholder="Del 1 al 31"></label>
+            <label class="campo"><span class="campo__texto">Día límite de pago</span><input class="entrada" name="d_limite_${k}" inputmode="numeric" maxlength="2" placeholder="Del 1 al 31"></label>
+          </div>
+          <div class="horario__horas" data-solo="prestamo" hidden>
+            <label class="campo"><span class="campo__texto">Cuotas en total</span><input class="entrada" name="d_cuotas_${k}" inputmode="numeric" maxlength="3" placeholder="12"></label>
+            <label class="campo"><span class="campo__texto">Ya pagadas</span><input class="entrada" name="d_pagadas_${k}" inputmode="numeric" maxlength="3" placeholder="0"></label>
+          </div>
+          <label class="campo campo--fila" data-solo="otro"><input type="checkbox" class="casilla" name="d_mensual_${k}"><span class="campo__texto">Se paga cada mes</span></label>
           <button class="boton boton--texto" type="button" data-quitar-fila>Quitar</button></div>`
       : `<div class="asis-fila" data-fila="meta">
           <label class="campo"><span class="campo__texto">¿Para qué ahorras?</span><input class="entrada" name="m_nombre_${k}" maxlength="40" placeholder="Audífonos"></label>
@@ -705,6 +729,15 @@ ${contexto()}`;
     }
     form.addEventListener('input', evaluar);
     form.addEventListener('change', evaluar);
+    // Deudas: según el tipo, muestra lo que hace falta (corte y límite, cuotas…)
+    const TXT_MONTO = { tarjeta: '¿Cuánto debes ahora?', prestamo: '¿Cuánto es la cuota?', servicio: '¿Cuánto llega?', suscripcion: '¿Cuánto cuesta?', persona: '¿Cuánto le debes?' };
+    form.addEventListener('change', (e) => {
+      const sel = e.target.closest('[data-tipo-deuda]');
+      if (!sel) return;
+      const fila = sel.closest('[data-fila="deuda"]');
+      fila.querySelectorAll('[data-solo]').forEach((x) => { x.hidden = !x.dataset.solo.split(' ').includes(sel.value); });
+      fila.querySelector('[data-txt-monto]').textContent = TXT_MONTO[sel.value] || '¿Cuánto?';
+    });
     let filas = 0;
     form.querySelectorAll('[data-mas]').forEach((b) => b.addEventListener('click', () => {
       const caja = form.querySelector(`[data-filas="${b.dataset.mas}"]`);
@@ -724,8 +757,10 @@ ${contexto()}`;
       // Deudas y metas que escribiste (las incompletas se ignoran)
       const deudas = [...form.querySelectorAll('[data-fila="deuda"]')].map((f) => {
         const v = (n) => f.querySelector(`[name^="d_${n}_"]`);
-        return { nombre: v('nombre').value.trim().slice(0, 40), monto: numDe(v('monto').value), fecha: v('fecha').value, mensual: v('mensual').checked };
-      }).filter((d) => d.nombre && d.monto && /^\d{4}-\d{2}-\d{2}$/.test(d.fecha));
+        const tipo = v('tipo').value;
+        return A().normalizarPago({ tipo, nombre: v('nombre').value.trim().slice(0, 40), monto: numDe(v('monto').value), fecha: tipo === 'tarjeta' ? '' : v('fecha').value, mensual: v('mensual').checked,
+          corte: v('corte').value, limite: v('limite').value, cuotas: v('cuotas').value, pagadas: v('pagadas').value });
+      }).filter((d) => d.nombre && (d.tipo === 'tarjeta' ? d.corte && d.limite : d.monto && /^\d{4}-\d{2}-\d{2}$/.test(d.fecha) && (d.tipo !== 'prestamo' || d.cuotas)));
       const metasNuevas = [...form.querySelectorAll('[data-fila="meta"]')].map((f) => {
         const v = (n) => f.querySelector(`[name^="m_${n}_"]`);
         const precio = numDe(v('precio').value);

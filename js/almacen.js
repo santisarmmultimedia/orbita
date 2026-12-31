@@ -391,29 +391,166 @@ Orbita.almacen = {
     });
   },
 
-  pagosPendientes() {
-    return this.todos('pagos').slice().sort((a, b) => a.fecha.localeCompare(b.fecha));
+  /* ---------- Tipos de pago ---------- */
+
+  TIPOS_PAGO: {
+    tarjeta: { nombre: 'Tarjeta de crédito', icono: 'tarjeta' },
+    prestamo: { nombre: 'Préstamo o crédito', icono: 'banco' },
+    servicio: { nombre: 'Servicio o factura', icono: 'rayo' },
+    suscripcion: { nombre: 'Suscripción', icono: 'play' },
+    persona: { nombre: 'Deuda con una persona', icono: 'persona' },
+    otro: { nombre: 'Otro', icono: 'reloj' }
+  },
+  tipoPago(p) { return this.TIPOS_PAGO[p && p.tipo] ? p.tipo : 'otro'; },
+
+  // La próxima vez que llega un día del mes (si el mes no lo tiene, su último día), desde una fecha
+  proximoDiaMes(dia, desde, incluirHoy = true) {
+    const d = this.aFecha(desde || this.fecha());
+    const ultimo = (x) => new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate();
+    const enMes = (x) => Math.min(dia, ultimo(x));
+    if (d.getDate() < enMes(d) || (incluirHoy && d.getDate() === enMes(d))) { d.setDate(enMes(d)); return this.fecha(d); }
+    d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(enMes(d));
+    return this.fecha(d);
   },
 
-  // "Ya pagué": si es mensual pasa al otro mes; si no, se quita. Queda anotado como gasto.
-  marcarPagado(id) {
+  // Tarjeta: si compras hoy, ¿cuándo lo pagas? (en el límite que sigue al próximo corte)
+  compraHoyPaga(p, hoy) {
+    if (!p.corte || !p.limite) return null;
+    const corte = this.proximoDiaMes(p.corte, hoy || this.fecha(), true);
+    return this.proximoDiaMes(p.limite, corte, false);
+  },
+  proximoCorte(p) { return p.corte ? this.proximoDiaMes(p.corte) : null; },
+
+  // Tarjeta: intereses aproximados de un mes si pagas solo el mínimo (tasa efectiva anual)
+  interesMinimo(p) {
+    if (!p.tasa || !p.minimo || p.monto <= p.minimo) return 0;
+    const mensual = Math.pow(1 + p.tasa / 100, 1 / 12) - 1;
+    return Math.round((p.monto - p.minimo) * mensual / 100) * 100;
+  },
+
+  // Deja un pago listo según su tipo: fechas, si se repite, cuotas
+  normalizarPago(d) {
+    const p = Object.assign({}, d);
+    p.tipo = this.TIPOS_PAGO[p.tipo] ? p.tipo : 'otro';
+    p.monto = Math.max(0, Math.round(Number(p.monto) || 0));
+    const num = (v, min, max) => { const n = Math.round(Number(v)); return n >= min && n <= max ? n : null; };
+    const limpiar = (...campos) => campos.forEach((c) => { p[c] = undefined; }); // undefined: al guardar se borra
+    if (p.tipo === 'tarjeta') {
+      p.corte = num(p.corte, 1, 31);
+      p.limite = num(p.limite, 1, 31);
+      p.minimo = Math.max(0, Math.round(Number(p.minimo) || 0)) || null;
+      p.tasa = Number(String(p.tasa || '').replace(',', '.')) || null;
+      p.mensual = true;
+      if (p.limite) { p.fecha = this.proximoDiaMes(p.limite); p.diaMes = p.limite; }
+      limpiar('cuotas', 'pagadas', 'variable', 'cada', 'sinFecha');
+    } else if (p.tipo === 'prestamo') {
+      p.cuotas = num(p.cuotas, 1, 600);
+      p.pagadas = Math.min(num(p.pagadas, 0, 600) || 0, (p.cuotas || 1) - 1);
+      p.mensual = true;
+      limpiar('corte', 'limite', 'minimo', 'tasa', 'variable', 'cada', 'sinFecha');
+    } else if (p.tipo === 'servicio') {
+      p.variable = Boolean(p.variable);
+      p.mensual = true;
+      limpiar('corte', 'limite', 'minimo', 'tasa', 'cuotas', 'pagadas', 'cada', 'sinFecha');
+    } else if (p.tipo === 'suscripcion') {
+      p.cada = p.cada === 'ano' ? 'ano' : 'mes';
+      p.mensual = p.cada === 'mes';
+      if (!p.revisada) p.revisada = this.fecha();
+      limpiar('corte', 'limite', 'minimo', 'tasa', 'cuotas', 'pagadas', 'variable', 'sinFecha');
+    } else if (p.tipo === 'persona') {
+      // Sin fecha fija: se reparte en unos 6 meses, sin afán
+      p.sinFecha = !p.fecha;
+      if (p.sinFecha) { const f = this.aFecha(this.fecha()); f.setMonth(f.getMonth() + 6); p.fecha = this.fecha(f); }
+      p.mensual = false;
+      limpiar('corte', 'limite', 'minimo', 'tasa', 'cuotas', 'pagadas', 'variable', 'cada');
+    } else {
+      limpiar('corte', 'limite', 'minimo', 'tasa', 'cuotas', 'pagadas', 'variable', 'cada', 'sinFecha');
+    }
+    return p;
+  },
+
+  // Detalle corto de un pago según su tipo (para listas)
+  detallePago(p) {
+    const t = this.tipoPago(p);
+    if (t === 'tarjeta') {
+      const partes = [];
+      if (p.corte) partes.push(`Corte el ${p.corte}`);
+      if (p.limite) partes.push(`pagar antes del ${this.fechaCorta(p.fecha)}`);
+      return partes.join(' · ') || 'Tarjeta de crédito';
+    }
+    if (t === 'prestamo') return p.cuotas ? `Cuota ${Math.min(p.cuotas, (p.pagadas || 0) + 1)} de ${p.cuotas} · terminas en ${this.mesAno(this.finPrestamo(p))}` : 'Préstamo · cada mes';
+    if (t === 'servicio') return p.variable ? 'Aproximado · el monto cambia cada mes' : 'Cada mes';
+    if (t === 'suscripcion') return `Te cuesta ${this.dineroCorto(p.cada === 'ano' ? p.monto : p.monto * 12)} al año`;
+    if (t === 'persona') return 'Puedes abonar de a poquito';
+    return p.mensual ? 'Cada mes' : '';
+  },
+  finPrestamo(p) {
+    const d = this.aFecha(p.fecha);
+    d.setMonth(d.getMonth() + Math.max(0, (p.cuotas || 1) - (p.pagadas || 0) - 1));
+    return this.fecha(d);
+  },
+  mesAno(f) { const d = this.aFecha(f); return ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][d.getMonth()] + ' ' + d.getFullYear(); },
+
+  // Lo que hay que pagar (una tarjeta al día, en $ 0, no cuenta)
+  pagosPendientes() {
+    return this.todos('pagos').filter((p) => p.monto > 0).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  },
+
+  // El mismo día el mes (o el año) que sigue; si ese mes no lo tiene, el último día
+  siguienteFecha(pago, meses = 1) {
+    const d = this.aFecha(pago.fecha);
+    const ultimoDe = (x) => new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate();
+    // diaMes solo vale si la fecha actual salió de él (si cambiaste la fecha a mano, manda la nueva)
+    const dia = pago.diaMes && d.getDate() === Math.min(pago.diaMes, ultimoDe(d)) ? pago.diaMes : d.getDate();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + meses);
+    d.setDate(Math.min(dia, ultimoDe(d)));
+    return { fecha: this.fecha(d), diaMes: dia };
+  },
+
+  // "Ya pagué": cada tipo sigue a su manera. Queda anotado como gasto y se puede deshacer.
+  // cuanto: para la tarjeta, 'minimo' si pagaste solo el mínimo
+  marcarPagado(id, cuanto) {
     const pago = this.todos('pagos').find((p) => p.id === id);
-    if (!pago) return;
-    Orbita.datos.guardar('c:pagados', this.todos('pagados').concat({ id: Date.now().toString(36), nombre: pago.nombre, monto: pago.monto, vencia: pago.fecha, fecha: this.fecha() }));
-    this.registrarGasto({ descripcion: pago.nombre, monto: pago.monto, categoria: 'pagos', fecha: this.fecha(), deUnPago: true });
-    if (pago.mensual) {
-      // Mismo día el otro mes; si ese mes no lo tiene (31 de febrero), el último día. Recuerda el día original.
-      const d = this.aFecha(pago.fecha);
-      const ultimoDe = (x) => new Date(x.getFullYear(), x.getMonth() + 1, 0).getDate();
-      // diaMes solo vale si la fecha actual salió de él (si cambiaste la fecha a mano, manda la nueva)
-      const dia = pago.diaMes && d.getDate() === Math.min(pago.diaMes, ultimoDe(d)) ? pago.diaMes : d.getDate();
-      d.setDate(1);
-      d.setMonth(d.getMonth() + 1);
-      d.setDate(Math.min(dia, ultimoDe(d)));
-      this.actualizar('pagos', id, { fecha: this.fecha(d), diaMes: dia });
+    if (!pago) return null;
+    const t = this.tipoPago(pago);
+    const pagaste = t === 'tarjeta' && cuanto === 'minimo' && pago.minimo ? Math.min(pago.minimo, pago.monto) : pago.monto;
+    Orbita.datos.guardar('c:pagados', this.todos('pagados').concat({ id: Date.now().toString(36), nombre: pago.nombre, monto: pagaste, vencia: pago.fecha, fecha: this.fecha(), antes: pago }));
+    this.registrarGasto({ descripcion: pago.nombre, monto: pagaste, categoria: 'pagos', fecha: this.fecha(), deUnPago: true });
+    let resultado = 'listo';
+    if (t === 'tarjeta') {
+      // Pagaste todo: queda al día hasta el próximo extracto. El mínimo: queda lo que falta para el otro mes.
+      const sig = pago.limite ? { fecha: this.proximoDiaMes(pago.limite, pago.fecha, false), diaMes: pago.limite } : this.siguienteFecha(pago);
+      this.actualizar('pagos', id, Object.assign({ monto: pago.monto - pagaste }, sig));
+      resultado = pago.monto - pagaste > 0 ? 'queda' : 'al-dia';
+    } else if (t === 'prestamo' && pago.cuotas) {
+      const pagadas = (pago.pagadas || 0) + 1;
+      if (pagadas >= pago.cuotas) { this.quitar('pagos', id); resultado = 'terminado'; }
+      else { this.actualizar('pagos', id, Object.assign({ pagadas }, this.siguienteFecha(pago))); resultado = 'otro-mes'; }
+    } else if (t === 'suscripcion' && pago.cada === 'ano') {
+      this.actualizar('pagos', id, this.siguienteFecha(pago, 12));
+      resultado = 'otro-ano';
+    } else if (pago.mensual) {
+      this.actualizar('pagos', id, this.siguienteFecha(pago));
+      resultado = 'otro-mes';
     } else {
       this.quitar('pagos', id);
     }
+    return resultado;
+  },
+
+  // Abonar una parte (deudas con personas, tarjetas, otras): baja lo que debes
+  abonar(id, monto) {
+    const pago = this.todos('pagos').find((p) => p.id === id);
+    monto = Math.round(Number(monto) || 0);
+    if (!pago || monto <= 0) return null;
+    monto = Math.min(monto, pago.monto);
+    Orbita.datos.guardar('c:pagados', this.todos('pagados').concat({ id: Date.now().toString(36), nombre: pago.nombre, monto, vencia: pago.fecha, fecha: this.fecha(), antes: pago }));
+    this.registrarGasto({ descripcion: 'Abono: ' + pago.nombre, monto, categoria: 'pagos', fecha: this.fecha(), deUnPago: true });
+    const queda = pago.monto - monto;
+    if (queda <= 0 && this.tipoPago(pago) !== 'tarjeta') { this.quitar('pagos', id); return 0; }
+    this.actualizar('pagos', id, { monto: queda });
+    return queda;
   },
 
   /* ---------- Bolsillos, gastos e ingresos ---------- */
@@ -568,10 +705,17 @@ Orbita.almacen = {
     if ((m.tipo === 'salio' || m.tipo === 'pago') && ref) Orbita.datos.guardar('c:gastos', this.todos('gastos').filter((x) => x.id !== ref));
     if (m.tipo === 'pago') {
       const pagados = this.todos('pagados');
-      const i = pagados.map((p) => p.nombre === m.texto && p.monto === m.monto).lastIndexOf(true);
+      const nombreM = m.texto.replace(/^Abono: /, '');
+      const i = pagados.map((p) => p.nombre === nombreM && p.monto === m.monto).lastIndexOf(true);
       const pagado = i >= 0 ? pagados[i] : null;
       if (pagado) {
         Orbita.datos.guardar('c:pagados', pagados.filter((_, j) => j !== i));
+        if (pagado.antes) {
+          const otros = this.todos('pagos').filter((p) => p.id !== pagado.antes.id);
+          Orbita.datos.guardar('c:pagos', otros.concat(pagado.antes));
+          this.guardarTodos('movimientos', this.todos('movimientos').filter((x) => x.id !== id));
+          return;
+        }
         const mensual = this.todos('pagos').find((p) => p.nombre === pagado.nombre && p.mensual);
         if (mensual) Orbita.datos.guardar('c:pagos', this.todos('pagos').map((p) => (p.id === mensual.id ? Object.assign({}, p, { fecha: pagado.vencia }) : p)));
         else Orbita.datos.guardar('c:pagos', this.todos('pagos').concat({ id: 'p' + Date.now().toString(36), nombre: pagado.nombre, monto: pagado.monto, fecha: pagado.vencia }));
