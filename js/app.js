@@ -168,15 +168,23 @@ Orbita.app = {
 
   dibujarBarra() {
     const barra = document.getElementById('barra');
-    barra.innerHTML = this.ORDEN.map(({ id, icono }) => {
-      const activa = id === this.actual;
-      return `<button type="button" data-seccion="${id}" ${activa ? 'aria-current="page"' : ''}>
-        ${Orbita.icono(icono, 22)}<span>${Orbita.secciones[id].nombre}</span>
-      </button>`;
-    }).join('');
-    barra.querySelectorAll('button').forEach((boton) => {
+    // En el celular es la barra de abajo; en el computador, el menú de la izquierda (con logo, Asistente y Ajustes)
+    barra.innerHTML = `<div class="barra__logo" aria-hidden="true"><img src="iconos/icono-192.png" alt="" width="32" height="32"><span>Órbita</span></div>` +
+      this.ORDEN.map(({ id, icono }) => {
+        const activa = id === this.actual;
+        return `<button type="button" data-seccion="${id}" ${activa ? 'aria-current="page"' : ''}>
+          ${Orbita.icono(icono, 22)}<span>${Orbita.secciones[id].nombre}</span>
+        </button>`;
+      }).join('') +
+      `<div class="barra__extra">
+        <button type="button" data-barra="asistente">${Orbita.icono('chispa', 22)}<span>Asistente</span></button>
+        <button type="button" data-barra="ajustes">${Orbita.icono('engranaje', 22)}<span>Ajustes</span></button>
+      </div>`;
+    barra.querySelectorAll('[data-seccion]').forEach((boton) => {
       boton.addEventListener('click', () => this.irA(boton.dataset.seccion));
     });
+    barra.querySelector('[data-barra="asistente"]').addEventListener('click', () => Orbita.asistente.abrir());
+    barra.querySelector('[data-barra="ajustes"]').addEventListener('click', () => this.abrirAjustes());
   },
 
   irA(id) {

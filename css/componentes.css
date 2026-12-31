@@ -1059,3 +1059,92 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 .fin-lista .fin-confirmar { flex-wrap: wrap; }
 .asis-fila [data-solo][hidden] { display: none; }
 [data-modo="claro"] .fin-rojo { color: #C62828; }
+
+/* =====================================================================
+   Computador (pantallas de 1024 px o más): menú a la izquierda,
+   contenido a lo ancho y ventanas como panel a la derecha.
+   En el celular nada de esto aplica.
+   ===================================================================== */
+.barra__logo, .barra__extra { display: none; }
+
+/* Tablet o computador pequeño: un poco más ancho, el menú sigue abajo */
+@media (min-width: 700px) and (max-width: 1023px) {
+  .app { max-width: 720px; }
+  .barra { width: min(560px, calc(100% - 24px)); }
+  .fin-arriba { display: block; column-count: 2; column-gap: 16px; }
+  .fin-arriba > * { break-inside: avoid; margin-bottom: 16px; }
+  .fin-arriba > .fin-botones { display: grid; }
+}
+
+@media (min-width: 1024px) {
+  /* Menú de la izquierda */
+  .barra {
+    left: 0; top: 0; bottom: 0; transform: none;
+    width: 248px; height: auto;
+    border-radius: 0; border: 0; border-right: 1px solid var(--borde);
+    display: flex; flex-direction: column; align-items: stretch; gap: 4px;
+    padding: 24px 16px;
+  }
+  .barra__logo { display: flex; align-items: center; gap: 8px; padding: 0 8px 24px; font-size: var(--t-titulo-3); line-height: var(--l-titulo-3); font-weight: 800; color: var(--texto); }
+  .barra__logo img { border-radius: 8px; }
+  .barra button {
+    height: 48px; flex-direction: row; justify-content: flex-start; gap: 16px;
+    padding: 0 16px; border-radius: 16px;
+    font-size: var(--t-cuerpo); line-height: var(--l-cuerpo); font-weight: 600; letter-spacing: 0;
+  }
+  .barra button:hover { background: color-mix(in srgb, var(--acento) 10%, transparent); color: var(--texto); }
+  .barra__extra { display: flex; flex-direction: column; gap: 4px; margin-top: auto; padding-top: 16px; border-top: 1px solid var(--borde); }
+
+  /* Contenido a lo ancho, al lado del menú */
+  .app {
+    max-width: 1240px;
+    margin: 0 0 0 248px;
+    padding: 40px 48px 64px;
+    gap: 24px;
+  }
+  @media (min-width: 1488px) { .app { margin-left: calc(248px + (100vw - 248px - 1240px) / 2); } }
+  .titulo-pantalla { font-size: var(--t-titulo-1); }
+
+  /* Mi día: botones al lado del saludo */
+  .mi-dia__acciones { margin-top: -8px; }
+
+  /* Agenda: calendario y línea del día lado a lado */
+  .agenda-arriba { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 24px; }
+
+  /* Finanzas: dos columnas (lo que tienes a la izquierda, pagos y gastos a la derecha) */
+  .fin-arriba { display: block; column-count: 2; column-gap: 24px; }
+  .fin-arriba > * { break-inside: avoid; margin-bottom: 16px; }
+  .fin-arriba > .fin-botones { display: grid; }
+
+  /* Entretenimiento: más a lo ancho */
+  .ent { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px 24px; }
+  .ent > .ent-tabs, .ent > .ent-ano, .ent > .nota { grid-column: 1 / -1; }
+  .ent-tabs { max-width: 560px; }
+  .ent > .fin-tarjeta { grid-column: 1 / -1; }
+  .ent .ent-lista { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); column-gap: 24px; }
+
+  /* Al editar los bloques: la cuadrícula de 4, como en el celular, centrada */
+  .zona-bloques.editando .cuadricula, .zona-bloques.editando .zona__barra { max-width: 560px; margin-left: auto; margin-right: auto; }
+
+  /* Ventanas: panel a la derecha en vez de subir desde abajo */
+  .fondo-hoja { justify-content: flex-end; align-items: stretch; }
+  .hoja {
+    width: 480px; max-height: none; height: 100dvh;
+    border-radius: 24px 0 0 24px; border-top: 0; border-left: 1px solid var(--borde);
+    padding: 32px 32px 48px;
+    animation: hoja-entra 0.22s ease-out;
+  }
+  @keyframes hoja-entra { from { transform: translateX(32px); opacity: 0; } }
+
+  /* Gráficas: que no crezcan de más en las tarjetas grandes */
+  .bloque .g--anillo { max-width: 240px; max-height: 240px; margin: 0 auto; }
+
+  /* Wrapped: como un celular en el centro, con el resto oscurecido */
+  .wr { inset: 24px auto; left: 50%; transform: translateX(-50%); width: 420px; border-radius: 32px; box-shadow: 0 0 0 100vmax rgba(5, 6, 15, 0.82); }
+
+  /* Al pasar el mouse */
+  .boton:hover { filter: brightness(1.08); }
+  .bloque:not(.editando .bloque) .bloque__contenido > * { transition: transform 0.15s ease; }
+  .zona-bloques:not(.editando) .bloque:hover .bloque__contenido > * { transform: translateY(-2px); }
+  .fin-lista button:hover .fin-lista__nombre, .fin-lista .fin-deuda__info:hover .fin-deuda__nombre { text-decoration: underline; }
+}

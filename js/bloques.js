@@ -101,10 +101,33 @@ Orbita.bloques = {
     return lista.map((b) => (nuevos[b.id] !== undefined ? Object.assign({}, b, { fila: nuevos[b.id] }) : b));
   },
 
+  // En el computador (pantalla ancha) la cuadrícula tiene 8 columnas; al editar vuelve a 4 (como en el celular)
+  esAncho() { return window.matchMedia('(min-width: 1024px)').matches && this.editando !== this.seccion; },
+  columnas() { return this.esAncho() ? 8 : 4; },
+
   medidas(zona) {
+    const cols = this.columnas();
     const ancho = zona.querySelector('.cuadricula').clientWidth;
-    const casilla = (ancho - 3 * this.ESPACIO) / 4;
+    const casilla = (ancho - (cols - 1) * this.ESPACIO) / cols;
     return { casilla, paso: casilla + this.ESPACIO };
+  },
+
+  // Computador: acomoda los bloques en su orden (de arriba a abajo) en el primer hueco de 8 columnas
+  empacar(lista, cols) {
+    const puestos = [];
+    const pos = {};
+    lista.slice().sort((a, b) => a.fila - b.fila || a.col - b.col).forEach((b) => {
+      const t = this.TAMANOS[b.tam];
+      for (let fila = 0; ; fila++) {
+        let listo = false;
+        for (let col = 0; col + t.cols <= cols; col++) {
+          const r = { col, fila, cols: t.cols, filas: t.filas };
+          if (!puestos.some((p) => this.choca(p, r))) { puestos.push(r); pos[b.id] = { col, fila }; listo = true; break; }
+        }
+        if (listo) break;
+      }
+    });
+    return pos;
   },
 
   tamanoMasCercano(cols, filas) {
@@ -178,8 +201,10 @@ Orbita.bloques = {
   ubicar(lista) {
     const zona = this.contenedor;
     const { casilla, paso } = this.medidas(zona);
+    const ancho = this.esAncho() ? this.empacar(lista, 8) : null;
     let filas = 0;
-    lista.forEach((b) => {
+    lista.forEach((b0) => {
+      const b = ancho ? Object.assign({}, b0, ancho[b0.id]) : b0;
       const t = this.TAMANOS[b.tam];
       const el = zona.querySelector(`.bloque[data-id="${b.id}"]`);
       el.style.left = b.col * paso + 'px';
