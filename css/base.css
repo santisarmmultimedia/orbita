@@ -48,7 +48,10 @@
 html {
   font-size: calc(16px * var(--escala));
   -webkit-text-size-adjust: 100%;
+  touch-action: manipulation; /* sin zoom con doble toque; pellizcar sí funciona */
 }
+/* Campos de 16 px o más: así el iPhone no hace zoom al escribir */
+input, select, textarea { font-size: max(16px, 1em); }
 
 body {
   margin: 0;

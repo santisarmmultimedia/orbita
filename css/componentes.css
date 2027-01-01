@@ -502,7 +502,7 @@ div.fin-cuenta { cursor: default; }
 .perfil { display: flex; align-items: flex-end; gap: 16px; }
 .perfil__foto { flex: none; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font-size: var(--t-titulo-2); line-height: var(--l-titulo-2); font-weight: 800; background: var(--acento); color: var(--sobre-acento, #fff); }
 .boton:disabled { opacity: 0.45; cursor: not-allowed; }
-.aviso { max-width: calc(100% - 32px); text-align: center; }
+.aviso { width: max-content; max-width: min(480px, calc(100% - 32px)); text-align: center; }
 
 /* ---------- Sugerencia: apartar de Libre para una deuda ---------- */
 .fin-idea { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-radius: 16px; background: color-mix(in srgb, var(--acento) 14%, transparent); font-size: var(--t-pequeno); line-height: var(--l-pequeno); }
@@ -556,7 +556,7 @@ ul.bolsillos.bolsillos--sub { padding: 8px 16px; border-radius: 16px; background
 .fin-confirmar button { min-height: 32px; padding: 0 16px; border-radius: 999px; font: inherit; font-weight: 700; cursor: pointer; }
 .fin-confirmar__si { border: none; background: var(--acento); color: var(--sobre-acento, #fff); }
 .fin-confirmar__no { border: 1px solid var(--borde); background: transparent; color: var(--texto); }
-.aviso--accion { display: flex; align-items: center; gap: 16px; text-align: left; }
+.aviso--accion { display: flex; align-items: center; gap: 16px; text-align: left; border-radius: 24px; padding: 8px 8px 8px 16px; }
 .aviso--accion button { flex: none; border: none; background: transparent; color: inherit; text-decoration: underline; text-underline-offset: 3px; font: inherit; font-weight: 700; cursor: pointer; padding: 8px 4px; }
 
 /* ---------- Para hoy, resumen del mes, reparto y colchón ---------- */
@@ -1065,6 +1065,8 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 .fin-deuda__fila small:first-child { flex: 1; min-width: 0; }
 .fin-lista .fin-deuda__extra { color: var(--texto-3); }
 .fin-deuda__botones { display: flex; gap: 8px; padding: 0 0 16px; flex-wrap: wrap; }
+.fin-deuda__pagado { display: inline-flex; align-items: center; gap: 8px; padding: 0 0 16px; font-size: var(--t-pequeno); line-height: var(--l-pequeno); font-weight: var(--p-titulo); color: var(--ok, #5EE0C8); }
+[data-modo="claro"] .fin-deuda__pagado { color: #0B7A66; }
 .fin-lista .fin-deuda__abonar { width: auto; flex: none; padding: 0 16px; min-height: 32px; border-radius: 999px; border: 1px solid var(--borde); background: transparent; color: var(--texto); font-weight: 600; justify-content: center; }
 .fin-lista .fin-confirmar { flex-wrap: wrap; }
 .asis-fila [data-solo][hidden] { display: none; }

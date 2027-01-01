@@ -363,18 +363,21 @@ function tareasT(w, D, fam, T) {
 function metaT(w, D, fam, T) {
   if (!D.meta || !D.meta.p) { cabecera(w, T); w.addSpacer(); txt(w, 'Sin meta', { tam: 18, peso: 'bold' }); txt(w, 'Crea una en Órbita', { tam: 12, color: C.suave }); w.addSpacer(); return; }
   const pct = D.meta.a / D.meta.p;
-  const tam = fam === 'small' ? 84 : 100;
+  const tam = fam === 'small' ? 56 : 100;
   const dibujarAro = (st) => {
     const aro = st.addStack();
     aro.size = new Size(tam, tam);
-    aro.backgroundImage = anillo(pct, tam, T.color, fam === 'small' ? 8 : 9);
+    aro.backgroundImage = anillo(pct, tam, T.color, fam === 'small' ? 7 : 9);
     aro.centerAlignContent();
-    aro.addSpacer(); txt(aro, `${Math.round(pct * 100)}%`, { tam: fam === 'small' ? 20 : 24, peso: 'heavy' }); aro.addSpacer();
+    aro.addSpacer(); txt(aro, `${Math.round(pct * 100)}%`, { tam: fam === 'small' ? 16 : 24, peso: 'heavy' }); aro.addSpacer();
   };
   if (fam === 'small') {
-    const f = fila(w); f.addSpacer(); dibujarAro(f); f.addSpacer();
-    w.addSpacer(8);
-    const n = fila(w); n.addSpacer(); txt(n, D.meta.n, { tam: 12, peso: 'semibold', lineas: 2, escala: 0.9 }).centerAlignText(); n.addSpacer();
+    cabecera(w, T);
+    w.addSpacer();
+    dibujarAro(w);
+    w.addSpacer(6);
+    txt(w, D.meta.n, { tam: 14, peso: 'bold', lineas: 1, escala: 0.8 });
+    if (!D.ocultos) txt(w, `Faltan ${plataCorta(D.meta.p - D.meta.a, D)}`, { tam: 12, peso: 'semibold', color: T.color });
   } else {
     const f = fila(w);
     dibujarAro(f);

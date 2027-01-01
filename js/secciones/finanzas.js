@@ -205,14 +205,15 @@ Orbita.secciones = Orbita.secciones || {};
         grafica: { avance: 1, resumen: 'Al día' } };
     }
     const cuando = p.sinFecha ? 'sin fecha fija' : (t === 'tarjeta' ? 'límite ' : 'vence ') + A.fechaCorta(p.fecha);
+    const pagado = A.recienPagado(p);
     const acciones = [];
     if (c.falta > 0) acciones.push({ texto: 'Apartar', hacer: 'apartarPago:' + id });
-    acciones.push({ texto: 'Pagué', hacer: 'pague:' + id });
+    if (!pagado) acciones.push({ texto: 'Pagué', hacer: 'pague:' + id });
     return {
       color: c.falta > 0 && c.dias <= 7 ? 'suave' : 'normal',
       etiqueta,
       valor: esc(p.nombre),
-      sub: `${c.falta ? 'Faltan ' + A.dineroCorto(c.falta) + ' de ' + A.dineroCorto(c.monto) : 'Todo apartado: ' + A.dineroCorto(c.monto)} · ${cuando}`,
+      sub: pagado ? `Pagado el ${A.fechaCorta(p.pagadoEl)} · el próximo ${A.fechaCorta(p.fecha)}` : `${c.falta ? 'Faltan ' + A.dineroCorto(c.falta) + ' de ' + A.dineroCorto(c.monto) : 'Todo apartado: ' + A.dineroCorto(c.monto)} · ${cuando}`,
       lista: [['Apartado', A.dinero(c.cubierto)], ['Falta', c.falta ? A.dinero(c.falta) : 'nada']],
       acciones,
       grafica: { avance: c.monto ? c.cubierto / c.monto : 1, resumen: `${A.dinero(c.cubierto)} apartados de ${A.dinero(c.monto)}` }
@@ -1030,10 +1031,10 @@ Orbita.secciones = Orbita.secciones || {};
           ${detalle ? `<small class="fin-deuda__extra">${esc(detalle)}</small>` : ''}
           ${extra.map((x) => `<small class="fin-deuda__extra">${esc(x)}</small>`).join('')}
         </button>
-        <span class="fin-deuda__botones">
+        ${A.recienPagado(p) ? `<span class="fin-deuda__pagado">${Orbita.icono('check', 16)} Pagado el ${A.fechaCorta(p.pagadoEl)}</span>` : `<span class="fin-deuda__botones">
           <button type="button" class="boton boton--pastilla fin-deuda__pague" data-pague="${p.id}" aria-label="Marcar ${esc(p.nombre)} como pagada">Pagué</button>
           ${puedeAbonar ? `<button type="button" class="boton boton--pastilla fin-deuda__abonar" data-abonar="${p.id}" aria-label="Abonar a ${esc(p.nombre)}">Abonar</button>` : ''}
-        </span>
+        </span>`}
       </div>
     </li>`;
   }

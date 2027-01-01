@@ -538,8 +538,14 @@ Orbita.almacen = {
     } else {
       this.quitar('pagos', id);
     }
+    if (resultado === 'otro-mes' || resultado === 'otro-ano') this.actualizar('pagos', id, { pagadoEl: this.fecha() });
     this.bajarApartado(id, pagaste);
     return resultado;
+  },
+
+  // Pago que se repite y ya pagaste: el botón Pagué vuelve cuando falten 10 días o menos
+  recienPagado(p) {
+    return !!(p && p.pagadoEl && !p.sinFecha && p.fecha && this.diasEntre(this.fecha(), p.fecha) > 10);
   },
 
   bajarApartado(id, monto) {
