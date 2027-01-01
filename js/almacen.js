@@ -952,6 +952,10 @@ Orbita.almacen = {
     const perfil = Orbita.datos.leer('asistente-perfil', null) || {};
     let resto = monto;
 
+    // 0. Un mínimo de ahorro (5 %) que no se lo come nada, salvo un pago que vence ya (y eso se avisa)
+    const ahorroMin = monto >= 20000 ? Math.min(milArriba(monto * 0.05), monto) : 0;
+    resto -= ahorroMin;
+
     // 1. Lo necesario para vivir: ninguna deuda se lo lleva. Sin datos todavía: 15 % transporte y 15 % comida
     const semTrans = this.tieneBolsillo('transporte') ? this.gastoSemanal('transporte') : 0;
     const semComida = this.gastoSemanal('comida');
@@ -963,13 +967,14 @@ Orbita.almacen = {
     resto -= comida;
 
     // 2. Ahorro: el % de lo que llegó, con lo que queda después de lo necesario
-    const pct = opciones.yaTenia ? 0 : this.porcentajeAhorro(monto);
-    const ahorroIdeal = milArriba(monto * pct);
-    let ahorro = Math.min(ahorroIdeal, resto);
-    resto -= ahorro;
+    const pct = opciones.yaTenia ? 0.10 : this.porcentajeAhorro(monto);
+    const ahorroIdeal = Math.max(ahorroMin, milArriba(monto * pct));
+    const ahorroExtra = Math.min(ahorroIdeal - ahorroMin, resto);
+    resto -= ahorroExtra;
+    let ahorro = ahorroMin + ahorroExtra;
     const rango = monto < 300000 ? 'menos de $ 300.000' : monto <= 1000000 ? 'entre $ 300.000 y $ 1.000.000' : 'más de $ 1.000.000';
-    let porqueAhorro = opciones.yaTenia ? 'Es dinero que ya tenías: sin ahorro obligatorio'
-      : ahorro < ahorroIdeal ? `Debía ser ${Math.round(pct * 100)} % (${this.dinero(ahorroIdeal)}), pero primero va lo necesario para vivir`
+    let porqueAhorro = ahorro < ahorroIdeal ? `Debía ser ${Math.round(pct * 100)} % (${this.dinero(ahorroIdeal)}). ${ahorro > 0 ? 'Por lo necesario para vivir quedó el mínimo: 5 %' : 'Es muy poquita plata: primero va lo necesario para vivir'}`
+      : opciones.yaTenia ? '10 % porque es dinero que ya tenías. Si no quieres ahorrar esta vez, bájalo con el −'
         : `${Math.round(pct * 100)} % porque llegaron ${rango}`;
 
     // 3. Pagos y deudas, por partes: si te llega plata 3 veces antes de que venza, apartas un tercio cada vez
@@ -1007,7 +1012,7 @@ Orbita.almacen = {
     }
 
     const partes = [
-      { id: 'ahorro', nombre: nombre('ahorro'), monto: ahorro, minimo: ahorro, porque: porqueAhorro },
+      { id: 'ahorro', nombre: nombre('ahorro'), monto: ahorro, minimo: opciones.yaTenia ? 0 : ahorro, porque: porqueAhorro },
       { id: 'pagos', nombre: nombre('pagos'), monto: paraPagos, minimo: 0, desdeAhorro, porque: porquePagos }
     ];
     const base = resto;

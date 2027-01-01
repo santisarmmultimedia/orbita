@@ -227,7 +227,7 @@ Orbita.secciones = Orbita.secciones || {};
         <label class="campo"><span class="campo__texto">¿De quién o de dónde?</span>
           <input class="entrada" name="de" autocomplete="off" placeholder="Mis papás, trabajo, beca…"></label>
         <label class="campo campo--fila"><input type="checkbox" class="casilla" name="yaTenia" ${opciones.yaTenia ? 'checked' : ''}>
-          <span class="campo__texto">Es dinero que ya tenía (no es nuevo: sin ahorro obligatorio)</span></label>
+          <span class="campo__texto">Es dinero que ya tenía (no es nuevo: te sugiero ahorrar el 10 %)</span></label>
         <p class="formulario__error" role="alert" hidden></p>
         <button class="boton boton--principal" type="submit">Ver cómo repartirlo</button>
       </form>`,

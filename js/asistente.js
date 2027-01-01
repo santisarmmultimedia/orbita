@@ -131,7 +131,7 @@ window.Orbita = window.Orbita || {};
       ...lista('EVENTOS [id]:', eventos),
       ...lista('TAREAS PENDIENTES [id]:', tareas),
       `Tareas hechas en los últimos 7 días: ${hechas}.`,
-      `DINERO: total ${a.dinero(a.totalCuentas())}. Bolsillos: ${Object.entries(b).map(([id, m]) => `${nombreB(id)} ${a.dinero(m)}`).join(', ')}.`,
+      `DINERO: total ${a.dinero(a.totalCuentas())}. Bolsillos [id]: ${Object.entries(b).filter(([id]) => a.tieneBolsillo(id)).map(([id, m]) => `[${id}] ${nombreB(id)} ${a.dinero(m)}`).join(', ')}.`,
       `Gastos de los últimos 7 días: ${a.dinero(suma(gSemana))} (${gSemana.length} gastos).`,
       ...lista('GASTOS POR MES (este y los 2 anteriores):', meses),
       ...lista('ÚLTIMOS GASTOS [id]:', ultimos),
@@ -153,6 +153,7 @@ QUÉ PUEDES HACER
 - Responder sobre su agenda, clases, tareas, dinero, gastos, pagos, metas, entretenimiento y música usando SOLO los DATOS. Si algo no está, dilo; no inventes.
 - Anotar, cambiar o borrar cosas llamando la función que corresponda. NUNCA digas que ya quedó hecho: la persona lo confirma en una tarjeta. Para cambiar o borrar usa el [id] exacto de los DATOS; si no sabes cuál es, pregunta.
 - Si en un mensaje hay varias cosas, llama una función por cada una.
+- Plata entre bolsillos: para pasar de un bolsillo a otro usa mover_plata; para guardar para una meta, apartar_meta; para separar para un pago o deuda, apartar_pago. Si en un gasto dice de qué bolsillo sale, ponlo en bolsillo. Usa los [id] de los bolsillos en DATOS. Si no alcanza, dilo y propone lo que sí hay.
 - Dar SUGERENCIAS solo cuando las pida: plan de ahorro, cuánto gastar al día, cómo organizar la semana (usa los huecos libres entre clases y eventos, y propón las tareas con anotar_tarea o bloques con anotar_evento), resúmenes ("¿cómo me fue esta semana?") y recomendaciones de películas, series, libros o música basadas en lo que calificó alto y en su perfil.
 - Para recomendar películas, series o libros, llama recomendar con títulos REALES y exactos (no inventes títulos); la app los busca para mostrar la portada. No recomiendes lo que ya tiene en su lista.
 - Si te pide que recuerdes algo de ella o él (un gusto, una regla, una meta), llama recordar. Usa lo recordado siempre.
@@ -176,13 +177,23 @@ ${contexto()}`;
   /* ---------- Funciones que puede pedir (siempre con tu confirmación) ---------- */
 
   const CATS = () => A().CATEGORIAS.map((c) => c.id);
+  const BOLS = () => A().BOLSILLOS.map((x) => x.id).filter((id) => A().tieneBolsillo(id));
   const DIAS_TXT = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
   const FUNCIONES = () => [
     { name: 'anotar_gasto', description: 'Anota un gasto que la persona hizo.', parameters: { type: 'OBJECT', properties: {
       descripcion: { type: 'STRING', description: 'En qué gastó, corto. Ej: Almuerzo' },
       monto: { type: 'NUMBER', description: 'Pesos colombianos, número entero' },
       categoria: { type: 'STRING', enum: CATS(), description: 'Categoría del gasto' },
-      fecha: { type: 'STRING', description: 'AAAA-MM-DD. Hoy si no dice' } }, required: ['descripcion', 'monto'] } },
+      fecha: { type: 'STRING', description: 'AAAA-MM-DD. Hoy si no dice' },
+      bolsillo: { type: 'STRING', enum: BOLS(), description: 'Solo si dice de qué bolsillo sale' } }, required: ['descripcion', 'monto'] } },
+    { name: 'mover_plata', description: 'Pasa plata de un bolsillo a otro. Para metas usa apartar_meta.', parameters: { type: 'OBJECT', properties: {
+      de: { type: 'STRING', enum: BOLS(), description: 'id del bolsillo de donde sale' },
+      a: { type: 'STRING', enum: BOLS().filter((x) => x !== 'metas'), description: 'id del bolsillo a donde va' },
+      monto: { type: 'NUMBER', description: 'Pesos colombianos' } }, required: ['de', 'a', 'monto'] } },
+    { name: 'apartar_meta', description: 'Guarda plata de Libre para una meta (usa su id).', parameters: { type: 'OBJECT', properties: {
+      id: { type: 'STRING' }, monto: { type: 'NUMBER', description: 'Pesos colombianos' } }, required: ['id', 'monto'] } },
+    { name: 'apartar_pago', description: 'Separa plata de Libre en el bolsillo Pagos y deudas para un pago (usa su id si lo hay).', parameters: { type: 'OBJECT', properties: {
+      id: { type: 'STRING' }, monto: { type: 'NUMBER', description: 'Pesos colombianos' } }, required: ['monto'] } },
     { name: 'anotar_ingreso', description: 'Dinero que le llegó (mesada, pago, regalo, beca…).', parameters: { type: 'OBJECT', properties: {
       monto: { type: 'NUMBER', description: 'Pesos colombianos' },
       de: { type: 'STRING', description: 'De quién o de dónde llegó' } }, required: ['monto'] } },
@@ -257,7 +268,24 @@ ${contexto()}`;
     switch (llamada.name) {
       case 'anotar_gasto': {
         const d = { descripcion: texto(a.descripcion) || 'Gasto', monto: plata(a.monto), categoria: CATS().includes(a.categoria) ? a.categoria : 'otro', fecha: fechaOk(a.fecha) || A().fecha() };
+        if (BOLS().includes(a.bolsillo)) d.bolsillo = a.bolsillo;
         return d.monto ? { tipo: 'gasto', datos: d } : null;
+      }
+      case 'mover_plata': {
+        const bs = BOLS(), b = A().bolsillos();
+        if (!bs.includes(a.de) || !bs.includes(a.a) || a.de === a.a || a.a === 'metas') return null;
+        const pedido = plata(a.monto), hay = Math.max(0, b[a.de] || 0);
+        return pedido && hay ? { tipo: 'mover', datos: { de: a.de, a: a.a, monto: Math.min(pedido, hay), pedido } } : null;
+      }
+      case 'apartar_meta': {
+        const m = A().todos('metas').find((x) => x.id === a.id);
+        const pedido = plata(a.monto), hay = Math.max(0, A().bolsillos().libre || 0);
+        return m && pedido && hay ? { tipo: 'apartar_meta', id: m.id, datos: { nombre: m.nombre, monto: Math.min(pedido, hay), pedido } } : null;
+      }
+      case 'apartar_pago': {
+        const pg = a.id ? A().todos('pagos').find((x) => x.id === a.id) : null;
+        const pedido = plata(a.monto), hay = Math.max(0, A().bolsillos().libre || 0);
+        return pedido && hay ? { tipo: 'apartar_pago', datos: { nombre: pg ? pg.nombre : 'tus pagos', monto: Math.min(pedido, hay), pedido } } : null;
       }
       case 'anotar_ingreso': {
         const d = { monto: plata(a.monto), de: texto(a.de, 40) };
@@ -360,8 +388,13 @@ ${contexto()}`;
     const a = A(), d = p.datos;
     const cuando = (f) => (f ? a.cuando(f) : '');
     const cat = (id) => (a.CATEGORIAS.find((c) => c.id === id) || { nombre: id }).nombre;
+    const nomB = (id) => (a.BOLSILLOS.find((x) => x.id === id) || { nombre: id }).nombre;
+    const noAlcanza = (x, donde) => (x.pedido > x.monto ? `Pediste ${a.dinero(x.pedido)}, pero en ${donde} solo hay ${a.dinero(x.monto)}` : '');
     switch (p.tipo) {
-      case 'gasto': return { titulo: 'Gasto', lineas: [d.descripcion, `${a.dinero(d.monto)} · ${cat(d.categoria)}`, cuando(d.fecha)] };
+      case 'gasto': return { titulo: 'Gasto', lineas: [d.descripcion, `${a.dinero(d.monto)} · ${cat(d.categoria)}`, cuando(d.fecha), d.bolsillo ? 'Sale de ' + nomB(d.bolsillo) : ''] };
+      case 'mover': return { titulo: 'Mover plata', lineas: [a.dinero(d.monto), `De ${nomB(d.de)} a ${nomB(d.a)}`, noAlcanza(d, nomB(d.de))] };
+      case 'apartar_meta': return { titulo: 'Apartar para una meta', lineas: [d.nombre, `${a.dinero(d.monto)} · sale de Libre`, noAlcanza(d, 'Libre')] };
+      case 'apartar_pago': return { titulo: 'Apartar para un pago', lineas: [d.nombre, `${a.dinero(d.monto)} · de Libre a ${nomB('pagos')}`, noAlcanza(d, 'Libre')] };
       case 'ingreso': return { titulo: 'Llegó dinero', lineas: [a.dinero(d.monto), d.de ? 'De ' + d.de : '', 'Luego eliges cómo repartirlo'] };
       case 'tarea': return { titulo: 'Tarea', lineas: [d.titulo, d.fecha ? 'Para ' + cuando(d.fecha) : '', `Tarda ~${a.minutos(d.duracion)}`] };
       case 'evento': return { titulo: 'Evento', lineas: [d.titulo, `${cuando(d.fecha)}${d.hora ? ' · ' + a.hora(d.hora) : ''}`, d.repite === 'semana' ? 'Cada semana' : d.repite === 'mes' ? 'Cada mes' : ''] };
@@ -410,6 +443,9 @@ ${contexto()}`;
     else if (p.tipo === 'cambiar_tarea') a.actualizar('tareas', p.id, d);
     else if (p.tipo === 'hecho') { if (p.col === 'pagos') a.marcarPagado(p.id); else a.marcarHecha(p.id); }
     else if (p.tipo === 'borrar') { if (p.col === 'gastos') quitarGasto(p.id); else a.quitar(p.col, p.id); }
+    else if (p.tipo === 'mover') a.moverBolsillo(d.de, d.a, d.monto);
+    else if (p.tipo === 'apartar_meta') a.apartarParaMeta(p.id, d.monto);
+    else if (p.tipo === 'apartar_pago') a.apartarDeLibre(d.monto, d.nombre);
     else if (p.tipo === 'recordar') guardarNotas(notas().concat({ id: Date.now().toString(36), texto: d.nota, fecha: a.fecha() }));
   }
 
