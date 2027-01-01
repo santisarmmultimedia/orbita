@@ -106,7 +106,9 @@ Orbita.almacen = {
   },
 
   quitar(coleccion, id) {
+    const meta = coleccion === 'metas' ? this.todos('metas').find((x) => x.id === id) : null;
     this.guardarTodos(coleccion, this.todos(coleccion).filter((x) => x.id !== id));
+    if (meta) this.devolverMeta(meta);
   },
 
   /* ---------- Fechas y formatos ---------- */
@@ -536,7 +538,13 @@ Orbita.almacen = {
     } else {
       this.quitar('pagos', id);
     }
+    this.bajarApartado(id, pagaste);
     return resultado;
+  },
+
+  bajarApartado(id, monto) {
+    const p = this.todos('pagos').find((x) => x.id === id);
+    if (p && p.apartado) this.actualizar('pagos', id, { apartado: Math.max(0, p.apartado - monto) });
   },
 
   // Abonar una parte (deudas con personas, tarjetas, otras): baja lo que debes
@@ -549,7 +557,7 @@ Orbita.almacen = {
     this.registrarGasto({ descripcion: 'Abono: ' + pago.nombre, monto, categoria: 'pagos', fecha: this.fecha(), deUnPago: true });
     const queda = pago.monto - monto;
     if (queda <= 0 && this.tipoPago(pago) !== 'tarjeta') { this.quitar('pagos', id); return 0; }
-    this.actualizar('pagos', id, { monto: queda });
+    this.actualizar('pagos', id, { monto: queda, apartado: Math.max(0, (pago.apartado || 0) - monto) });
     return queda;
   },
 
@@ -897,14 +905,77 @@ Orbita.almacen = {
   },
 
   // Pagos y deudas pendientes con cuánto tienen ya apartado (el bolsillo Pagos cubre primero lo que vence antes)
+  // Primero lo que apartaste para cada pago en especial; lo demás del bolsillo se reparte por orden de fecha
   cobertura() {
     let apartado = Math.max(0, this.bolsillos().pagos);
-    return this.pagosPendientes().map((p) => {
-      const cubierto = Math.min(apartado, p.monto);
-      apartado -= cubierto;
+    const lista = this.pagosPendientes();
+    const propio = {};
+    lista.forEach((p) => { const x = Math.min(apartado, p.monto, Math.max(0, p.apartado || 0)); propio[p.id] = x; apartado -= x; });
+    return lista.map((p) => {
+      const extra = Math.min(apartado, p.monto - propio[p.id]);
+      apartado -= extra;
+      const cubierto = propio[p.id] + extra;
       const dias = this.diasEntre(this.fecha(), p.fecha);
       return Object.assign({}, p, { cubierto, falta: p.monto - cubierto, dias });
     });
+  },
+
+  // Plata en Metas o en Pagos y deudas que no es de ninguna meta o pago (por ejemplo, de uno que borraste)
+  sinDueno() {
+    const b = this.bolsillos();
+    const metas = this.todos('metas').reduce((a, m) => a + Math.max(0, m.ahorrado || 0), 0);
+    const pagos = this.cobertura().reduce((a, p) => a + p.cubierto, 0);
+    return { metas: Math.max(0, Math.round(b.metas - metas)), pagos: Math.max(0, Math.round(b.pagos - pagos)) };
+  },
+
+  // La plata sin dueño va a una meta o a Libre
+  asignarSinDueno(bolsillo, destino) {
+    const monto = this.sinDueno()[bolsillo];
+    if (!monto) return 0;
+    if (bolsillo === 'metas' && destino !== 'libre') {
+      const meta = this.todos('metas').find((m) => m.id === destino);
+      if (!meta) return 0;
+      Orbita.datos.guardar('c:metas', this.todos('metas').map((m) => (m.id === destino ? this.sumarAMeta(m, monto) : m)));
+      this.anotar('movio', `Asignado a ${meta.nombre}`, monto, {});
+      window.dispatchEvent(new CustomEvent('orbita:cambio', { detail: { coleccion: 'metas' } }));
+      return monto;
+    }
+    if (bolsillo === 'pagos' && destino !== 'libre') {
+      const pago = this.todos('pagos').find((p) => p.id === destino);
+      if (!pago) return 0;
+      this.actualizar('pagos', destino, { apartado: (pago.apartado || 0) + monto });
+      return monto;
+    }
+    const b = this.bolsillos();
+    b[bolsillo] -= monto; b.libre += monto;
+    this.guardarBolsillos(b);
+    this.anotar('movio', `De ${bolsillo === 'metas' ? 'Metas' : 'Pagos y deudas'} a Libre (sin dueño)`, monto, { [bolsillo]: -monto, libre: monto });
+    return monto;
+  },
+
+  // Meta borrada: lo que tenía vuelve a Libre
+  devolverMeta(meta) {
+    const b = this.bolsillos();
+    const monto = Math.min(Math.max(0, meta.ahorrado || 0), Math.max(0, b.metas));
+    if (monto < 1) return;
+    b.metas -= monto; b.libre += monto;
+    this.guardarBolsillos(b);
+    this.anotar('movio', `Volvió a Libre (borraste ${meta.nombre})`, monto, { metas: -monto, libre: monto });
+  },
+
+  // Cuánto tiene cada meta y cada pago dentro de su bolsillo (para mostrarlo dividido)
+  partesDe(bolsillo) {
+    if (bolsillo === 'metas') {
+      const l = this.todos('metas').filter((m) => m.ahorrado > 0).map((m) => [m.nombre, Math.round(m.ahorrado)]);
+      const sd = this.sinDueno().metas; if (sd) l.push(['Sin meta', sd]);
+      return l;
+    }
+    if (bolsillo === 'pagos') {
+      const l = this.cobertura().filter((p) => p.cubierto > 0).map((p) => [p.nombre, p.cubierto]);
+      const sd = this.sinDueno().pagos; if (sd) l.push(['Sin pago', sd]);
+      return l;
+    }
+    return [];
   },
 
   // Resumen de pagos y deudas: cuánto debes, cuánto está apartado y qué falta
@@ -1231,13 +1302,15 @@ Orbita.almacen = {
   },
 
   // Pasa dinero de Libre a Pagos y deudas, y lo deja en la lista para tu banco
-  apartarDeLibre(monto, nombre) {
+  apartarDeLibre(monto, nombre, pagoId) {
     const b = this.bolsillos();
     monto = Math.min(monto, Math.max(0, b.libre));
     if (monto <= 0) return;
     b.libre -= monto;
     b.pagos += monto;
     this.guardarBolsillos(b);
+    const pago = pagoId && this.todos('pagos').find((p) => p.id === pagoId);
+    if (pago) this.actualizar('pagos', pagoId, { apartado: (pago.apartado || 0) + monto });
     this.anotar('movio', `Apartado para ${nombre}`, monto, { libre: -monto, pagos: monto });
     this.agregar('tareasBanco', { texto: `Aparta ${this.dinero(monto)} para ${nombre}`, hecho: false, fecha: this.fecha(), de: 'De tu dinero libre' });
   },

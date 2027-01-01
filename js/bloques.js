@@ -22,13 +22,18 @@ Orbita.bloques = {
   /* ---------- Registro y guardado ---------- */
 
   // Cada sección registra sus bloques: { id: { nombre, descripcion, inicial, tamano, dibujar(tamano) } }
+  // El catálogo también puede ser una función: así aparecen bloques que dependen de tus datos (una tarjeta por meta o por pago)
   registrar(seccion, catalogo) {
     this.catalogos[seccion] = catalogo;
+  },
+  catalogo(seccion) {
+    const c = this.catalogos[seccion];
+    return (typeof c === 'function' ? c() : c) || {};
   },
 
   leerOrden(seccion) {
     const guardado = Orbita.datos.leer('bloques:' + seccion, null);
-    const catalogo = this.catalogos[seccion] || {};
+    const catalogo = this.catalogo(seccion);
     if (guardado) return this.compactar(guardado.filter((b) => catalogo[b.id] && this.TAMANOS[b.tam]));
     // Primera vez: los bloques marcados como "inicial", acomodados en orden
     const lista = Object.entries(catalogo)
@@ -158,7 +163,7 @@ Orbita.bloques = {
 
   dibujarYa() {
     const seccion = this.seccion;
-    const catalogo = this.catalogos[seccion] || {};
+    const catalogo = this.catalogo(seccion);
     const lista = this.leerOrden(seccion);
     const editando = this.editando === seccion;
     const nombreSeccion = Orbita.secciones[seccion] ? Orbita.secciones[seccion].nombre : '';
@@ -367,7 +372,7 @@ Orbita.bloques = {
         el.style.left = col * paso + 'px';
         el.style.width = t.cols * casilla + (t.cols - 1) * this.ESPACIO + 'px';
         el.style.height = t.filas * casilla + (t.filas - 1) * this.ESPACIO + 'px';
-        el.querySelector('.bloque__contenido').innerHTML = this.catalogos[seccion][id].dibujar(nuevoTam, b.graf);
+        el.querySelector('.bloque__contenido').innerHTML = this.catalogo(seccion)[id].dibujar(nuevoTam, b.graf);
         etiqueta.hidden = false;
         etiqueta.textContent = `${t.nombre} ${t.cols}×${t.filas}`;
         // Los demás bloques se apartan en vivo
@@ -440,7 +445,7 @@ Orbita.bloques = {
   // Menú de un bloque: tamaños, subir, bajar, quitar
   abrirMenu(id) {
     const seccion = this.seccion;
-    const def = this.catalogos[seccion][id];
+    const def = this.catalogo(seccion)[id];
     const actual = this.leerOrden(seccion).find((b) => b.id === id);
     Orbita.app.abrirHoja(def.nombre, () => `
       <span class="etiqueta" style="color: var(--acento)">Tamaño</span>
@@ -471,7 +476,7 @@ Orbita.bloques = {
   // Galería: los bloques que no están puestos, con vista previa y tamaño a elegir
   abrirGaleria() {
     const seccion = this.seccion;
-    const catalogo = this.catalogos[seccion];
+    const catalogo = this.catalogo(seccion);
     const puestos = this.leerOrden(seccion).map((b) => b.id);
     const libres = Object.keys(catalogo).filter((id) => !puestos.includes(id));
     const elegido = {};

@@ -285,7 +285,7 @@ ${contexto()}`;
       case 'apartar_pago': {
         const pg = a.id ? A().todos('pagos').find((x) => x.id === a.id) : null;
         const pedido = plata(a.monto), hay = Math.max(0, A().bolsillos().libre || 0);
-        return pedido && hay ? { tipo: 'apartar_pago', datos: { nombre: pg ? pg.nombre : 'tus pagos', monto: Math.min(pedido, hay), pedido } } : null;
+        return pedido && hay ? { tipo: 'apartar_pago', id: pg ? pg.id : null, datos: { nombre: pg ? pg.nombre : 'tus pagos', monto: Math.min(pedido, hay), pedido } } : null;
       }
       case 'anotar_ingreso': {
         const d = { monto: plata(a.monto), de: texto(a.de, 40) };
@@ -445,7 +445,7 @@ ${contexto()}`;
     else if (p.tipo === 'borrar') { if (p.col === 'gastos') quitarGasto(p.id); else a.quitar(p.col, p.id); }
     else if (p.tipo === 'mover') a.moverBolsillo(d.de, d.a, d.monto);
     else if (p.tipo === 'apartar_meta') a.apartarParaMeta(p.id, d.monto);
-    else if (p.tipo === 'apartar_pago') a.apartarDeLibre(d.monto, d.nombre);
+    else if (p.tipo === 'apartar_pago') a.apartarDeLibre(d.monto, d.nombre, p.id);
     else if (p.tipo === 'recordar') guardarNotas(notas().concat({ id: Date.now().toString(36), texto: d.nota, fecha: a.fecha() }));
   }
 

@@ -544,6 +544,12 @@ div.fin-cuenta { cursor: default; }
 .bolsillos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .bolsillos button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 0 16px; border-radius: 16px; border: 1px solid var(--borde); background: var(--superficie); color: var(--texto); font: inherit; cursor: pointer; }
 .bolsillos button span:first-child { flex: 1; text-align: left; font-weight: 700; }
+/* Metas y Pagos divididos: de quién es cada parte */
+.bolsillos--sub { list-style: none; margin: 4px 0 0; padding: 0 16px 0 32px; display: flex; flex-direction: column; gap: 4px; }
+.bolsillos--sub li { display: flex; justify-content: space-between; gap: 8px; font-size: var(--t-pequeno); line-height: var(--l-pequeno); color: var(--texto-suave); }
+.bolsillos--sub li span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bolsillos--sub strong { font-weight: var(--p-medio); color: var(--texto); white-space: nowrap; }
+ul.bolsillos.bolsillos--sub { padding: 8px 16px; border-radius: 16px; background: var(--superficie); }
 .bolsillo__cabeza { display: flex; flex-direction: column; }
 .bolsillo__cabeza strong { font-size: var(--t-titulo-1); line-height: var(--l-titulo-1); }
 .fin-confirmar { display: inline-flex; align-items: center; gap: 8px; flex: none; font-size: var(--t-pequeno); line-height: var(--l-pequeno); font-weight: 700; }
@@ -551,7 +557,7 @@ div.fin-cuenta { cursor: default; }
 .fin-confirmar__si { border: none; background: var(--acento); color: var(--sobre-acento, #fff); }
 .fin-confirmar__no { border: 1px solid var(--borde); background: transparent; color: var(--texto); }
 .aviso--accion { display: flex; align-items: center; gap: 16px; text-align: left; }
-.aviso--accion button { flex: none; border: none; background: transparent; color: var(--acento); font: inherit; font-weight: 700; cursor: pointer; padding: 8px 4px; }
+.aviso--accion button { flex: none; border: none; background: transparent; color: inherit; text-decoration: underline; text-underline-offset: 3px; font: inherit; font-weight: 700; cursor: pointer; padding: 8px 4px; }
 
 /* ---------- Para hoy, resumen del mes, reparto y colchón ---------- */
 .para-hoy .etiqueta { color: var(--acento); }
