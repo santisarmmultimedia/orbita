@@ -84,11 +84,14 @@ Orbita.secciones = Orbita.secciones || {};
       <div class="ent-tabs" role="tablist" aria-label="Tipo de entretenimiento">
         ${Object.entries(TABS).map(([id, x]) => `<button type="button" role="tab" data-tab="${id}" aria-selected="${id === estado.tab}" style="--c: ${x.color}">${x.nombre}</button>`).join('')}
       </div>
-      ${Orbita.wrapped.temporada() ? `<button class="ent-ano" type="button" id="ent-general">
-          <small>WRAPPED GENERAL · YA ESTÁ LISTO</small>
+      ${Orbita.wrapped.temporada() ? `<div class="ent-ano">
+          <small>YA SALIERON · TUS WRAPPED</small>
           <strong>Tu ${Orbita.wrapped.ano()} en Órbita</strong>
-          <span>Música, películas, series y libros en un solo Wrapped</span>
-        </button>` : ''}
+          <div class="ent-ano__botones">
+            <button type="button" id="ent-general">General</button>
+            <button type="button" id="ent-wrapped-ano">${estado.tab === 'musica' ? 'Música' : t.nombre}</button>
+          </div>
+        </div>` : ''}
       ${estado.tab === 'musica' ? musica() : contenido(estado.tab, t)}`;
   }
 
@@ -98,22 +101,16 @@ Orbita.secciones = Orbita.secciones || {};
 
   // En temporada (15 dic – 31 ene): botón del Wrapped del año de cada pestaña
   function botonAno(tabId) {
-    return botonPasado(tabId) + botonAnoSolo(tabId);
+    return botonPasado(tabId);
   }
+  // El Wrapped del mes que va: no en los primeros 7 días (todavía no tiene nada y ya está "El mes que acabó")
+  const verMes = () => !Orbita.wrapped.verPasado();
   // Primeros 7 días del mes: todavía puedes ver el Wrapped del mes que acabó
   function botonPasado(tabId) {
     if (!Orbita.wrapped.verPasado()) return '';
     const t = TABS[tabId];
     return `<button class="ent-wrapped ent-wrapped--ano" type="button" id="ent-wrapped-pasado" style="--c: ${t.color}">
         <span><small>EL MES QUE ACABÓ</small><strong>${Mayus(mesNombre('pasado'))} en ${tabId === 'musica' ? 'música' : t.varias}</strong></span>
-        <span class="ent-wrapped__ver">Ver</span>
-      </button>`;
-  }
-  function botonAnoSolo(tabId) {
-    if (!Orbita.wrapped.temporada()) return '';
-    const t = TABS[tabId];
-    return `<button class="ent-wrapped ent-wrapped--ano" type="button" id="ent-wrapped-ano" style="--c: ${t.color}">
-        <span><small>YA SALIÓ · TU WRAPPED DEL AÑO</small><strong>Tu ${Orbita.wrapped.ano()} en ${tabId === 'musica' ? 'música' : t.varias}</strong></span>
         <span class="ent-wrapped__ver">Ver</span>
       </button>`;
   }
@@ -143,10 +140,10 @@ Orbita.secciones = Orbita.secciones || {};
       return m < 60 ? `hace ${Math.max(1, m)} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} d`;
     };
     return `
-      <button class="ent-wrapped" type="button" id="ent-wrapped" style="--c: var(--musica)">
+      ${verMes() ? `<button class="ent-wrapped" type="button" id="ent-wrapped" style="--c: var(--musica)">
         <span><small>TU WRAPPED DEL MES</small><strong>${nombreMes.charAt(0).toUpperCase() + nombreMes.slice(1)} en música</strong></span>
         <span class="ent-wrapped__ver">Ver</span>
-      </button>
+      </button>` : ''}
       ${botonAno('musica')}
       <div class="ent-cifras">
         <div class="ent-cifra"><small>MINUTOS EN EL MES</small><strong style="color: var(--musica-tinta)">${mes.minutos.toLocaleString('es-CO')}</strong><span>${mes.veces} canción(es) contadas</span></div>
@@ -196,10 +193,10 @@ Orbita.secciones = Orbita.secciones || {};
     const base = tabId === 'libros' ? ano : mes;
     tile2 = ['TU PROMEDIO', base.promedio ? base.promedio.toFixed(1).replace('.', ',') : '–', base.promedio ? estrellas(Math.round(base.promedio)) : 'Califica con estrellas'];
     return `
-      <button class="ent-wrapped" type="button" id="ent-wrapped" style="--c: ${t.color}">
+      ${verMes() ? `<button class="ent-wrapped" type="button" id="ent-wrapped" style="--c: ${t.color}">
         <span><small>TU WRAPPED DEL MES</small><strong>${nombreMes.charAt(0).toUpperCase() + nombreMes.slice(1)} en ${t.varias}</strong></span>
         <span class="ent-wrapped__ver">Ver</span>
-      </button>
+      </button>` : ''}
       ${botonAno(tabId)}
       <div class="ent-cifras">
         <div class="ent-cifra"><small>${tile1[0]}</small><strong style="color: ${t.tinta}">${tile1[1]}</strong><span>${tile1[2]}</span></div>

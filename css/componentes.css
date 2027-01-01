@@ -916,7 +916,11 @@ button.fin-tengo__ver { border: none; background: color-mix(in srgb, currentColo
 @media (prefers-reduced-motion: reduce) { .ent-ano { animation: none; } }
 .ent-ano small { font-size: var(--t-etiqueta); line-height: var(--l-etiqueta); font-weight: 700; letter-spacing: 1.5px; }
 .ent-ano strong { font-size: var(--t-titulo-2); line-height: 1.05; }
-.ent-ano span { font-weight: 700; font-size: var(--t-pequeno); line-height: var(--l-pequeno); }
+.ent-ano > span { font-weight: 700; font-size: var(--t-pequeno); line-height: var(--l-pequeno); }
+.ent-ano { cursor: default; }
+.ent-ano__botones { display: flex; gap: 8px; margin-top: 8px; }
+.ent-ano__botones button { flex: 1; min-height: 48px; border: 0; border-radius: 999px; background: #0A0C1B; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.ent-ano__botones button:focus-visible { outline: 3px solid #0A0C1B; outline-offset: 2px; }
 .ent-wrapped__dos { display: flex; gap: 8px; }
 
 .ent-wrapped--ano { background: #0A0C1B; color: var(--c); border: 2px solid var(--c); }
